@@ -21,7 +21,7 @@
 <body>
 <main>
   <h1>Magnetosphere Gizlilik Politikası</h1>
-  <p class="muted">Son güncelleme: 27 Kasım 2026 · <a href="#en">English</a></p>
+  <p class="muted">Son güncelleme: 29 Kasım 2026 ·<a href="#en">English</a></p>
 
   <p>Magnetosphere, Kick moderatörleri ve moderasyon ekipleri için ortak ban listesi tutan bir tarayıcı uzantısı ve ona bağlı bir sunucudur (magnetosphere.helyosfer.me). Kick ile bağlantılı ya da Kick tarafından onaylanmış değildir. Bu politika, uzantıyı ve sunucuyu kullandığında hangi verilerin işlendiğini anlatır.</p>
   <p>Magnetosphere açık kaynaklıdır ve herkes kendi sunucusunu kurabilir. Uzantıyı başka bir sunucuya bağlarsan verilerin o sunucuyu işleten kişide tutulur; bu politika yalnızca magnetosphere.helyosfer.me için geçerlidir.</p>
@@ -34,10 +34,26 @@
     <li><strong>Ekip verileri:</strong> oluşturduğun ya da katıldığın ekipler, ekipteki rolün, yayıncı yetkisi paylaşımı tercihin, eklenen kanallar, banlanan ya da banı kaldırılan kullanıcılar, ban sebebi ve süresi, banı kimin ne zaman attığı ya da kaldırdığı, her kanaldaki sonuç ve toplu yüklediğin listelerin işlenme durumu.</li>
     <li><strong>Dil tercihi:</strong> sunucunun yanıtları senin dilinde vermesi için uzantı her istekle seçili dili gönderir. Sunucu dili saklamaz; yalnızca giriş sırasında, en fazla 10 dakika, giriş isteğinin yanında tutar.</li>
   </ul>
-  <p>Kick'ten yalnızca kullanıcı bilgisi, kanal bilgisi ve ban yetkisi isteriz. E-posta adresini, sohbet mesajlarını ya da başka bir Kick verisini almayız.</p>
+  <p>Giriş yaptığında Kick'ten yalnızca kullanıcı bilgisi, kanal bilgisi ve ban yetkisi isteriz; e-posta adresini ya da hesabınla ilgili başka bir Kick verisini almayız. Ekiplerin eklediği kanallardaki sohbet ve ban olayları aşağıda ayrıca anlatılıyor.</p>
 
   <h2>Banlanan kişilerin verileri</h2>
   <p>Magnetosphere ile banlanan bir kişinin Kick kullanıcı kimliği, kullanıcı adı ve ekibin girdiği ban sebebi ve süresi, banı atan ekibin kaydında tutulur ve yalnızca o ekibin üyelerine görünür. Bu kişiler Magnetosphere kullanıcısı olmasa da aşağıdaki "Hakların" bölümündeki adresten kendileriyle ilgili kayıtlara erişmeyi ya da silinmesini isteyebilir. Kick'teki ban, kanalın kararıdır; onu kaldırmak kanalın ya da moderatörlerinin elindedir.</p>
+
+  <h2>Ekip kanallarındaki sohbet ve ban olayları</h2>
+  <p>Bir ekip bir kanalı Magnetosphere'e eklediğinde sunucu, Kick'in resmi olay sistemiyle (webhook) o kanalın sohbet mesajlarına ve banlarına abone olur. Olayları Kick sunucumuza kendisi gönderir. Ekiplerde olmayan kanalları izlemeyiz, Kick'in sayfalarını okumayız ya da kazımayız.</p>
+  <p><strong>Neden topluyoruz:</strong> Bu verileri yalnızca Magnetosphere'i geliştirmek için kullanırız:</p>
+  <ul>
+    <li><strong>Moderatörlerin işini kolaylaştırmak:</strong> spam botlarını ve kanaldan kanala dolaşan trolleri erken fark etmek, bir kişinin ekip kanallarındaki ban geçmişini moderatöre göstermek ve ban kaldırma taleplerini değerlendirmeyi hızlandırmak.</li>
+    <li><strong>Kullanıcı deneyimini iyileştirmek:</strong> hangi spam ve trol davranışlarının yaygın olduğunu anlayıp uzantıyı ve sunucuyu buna göre geliştirmek.</li>
+    <li><strong>Yeni özellikler geliştirmek:</strong> ör. şüpheli hesapları moderatöre önceden gösteren bir uyarı ya da puanlama sistemi. Bu tür bir özellik veriyi bugün anlatılandan farklı kullanacaksa (ör. bir yapay zekâ hizmetine göndermek ya da ekip üyelerine göstermek), özellik açılmadan önce bu sayfayı güncelleriz.</li>
+  </ul>
+  <p>Verileri reklam, profil satışı ya da Magnetosphere dışındaki bir amaç için kullanmayız. Bu olaylardan şunlar saklanır:</p>
+  <ul>
+    <li><strong>Sohbete yazanlar:</strong> Kick kullanıcı kimliği ve kullanıcı adı, ekip kanallarında ilk ve son yazdığı zaman, hangi kanalda kaç mesaj yazdığı, son mesajındaki rozet türleri (ör. abone, moderatör) ve Kick'te doğrulanmış hesap olup olmadığı.</li>
+    <li><strong>Mesajlar:</strong> mesaj metni, yazıldığı kanal ve zaman. Mesajlar 14 gün sonra kendiliğinden silinir.</li>
+    <li><strong>Kanallarda atılan banlar:</strong> banlanan ve banlayan kişinin Kick kimliği ve adı, ban sebebi, zamanı ve süresi. Kick'in kendi ban düğmesiyle atılan banlar da buna dahildir.</li>
+  </ul>
+  <p>Bu veriler şu an yalnızca sunucuda tutulur: ekip üyelerine gösterilmez, kimseyle paylaşılmaz ve yapay zekâ modellerine gönderilmez. Bu değişecekse bu sayfayı önceden güncelleriz. Ekip sahibi toplamayı ekibi için kapattırabilir; bu ayar uzantıya eklenene kadar <a href="mailto:destek@helyosfer.me">destek@helyosfer.me</a> adresine yazması yeterlidir. Bir kanal, toplamaya açık hiçbir ekipte kalmadığında o kanaldan toplanan bütün veriler en geç 10 dakika içinde silinir. Sohbete yazan biri Magnetosphere kullanıcısı olmasa da "Hakların" bölümündeki adresten kendisiyle ilgili kayıtlara erişmeyi ya da silinmesini isteyebilir.</p>
 
   <h2>Uzantının tarayıcında sakladıkları</h2>
   <p>Oturum anahtarı, seçili ekip, sunucu adresi ve dil seçimi. Ban formuna yazıp henüz göndermediğin kullanıcı adları, sebep, süre ve kanal seçimi de panel kapanınca kaybolmasın diye tarayıcında saklanır. Ban atılınca adlar, sebep ve kanal seçimi, çıkış yapınca hepsi silinir; bunlar sunucuya gönderilmez. Uzantı ziyaret ettiğin sayfaları okumaz, tarama geçmişini toplamaz ve hiçbir siteye içerik betiği eklemez. kick.com'daki sağ tık menüsü yalnızca senin seçtiğin metni ya da sağ tıkladığın bağlantıdaki kullanıcı adını panele aktarır. Dosyadan liste yüklediğinde dosya tarayıcında okunur; sunucuya yalnızca içindeki kullanıcı adları gönderilir.</p>
@@ -60,7 +76,7 @@
   <h2>Paylaşım ve hizmet sağlayıcılar</h2>
   <p>Verileri satmayız ve reklam ya da analiz amacıyla kimseyle paylaşmayız. Hizmeti sunmak için yalnızca şu taraflar devreye girer:</p>
   <ul>
-    <li><strong>Kick:</strong> giriş, kanal sorgusu, ban ve ban kaldırma istekleri Kick'in resmi API'sine gönderilir.</li>
+    <li><strong>Kick:</strong> giriş, kanal sorgusu, ban ve ban kaldırma istekleri Kick'in resmi API'sine gönderilir; ekip kanallarının sohbet ve ban olayları Kick'in resmi webhook sistemiyle Kick'ten sunucumuza gelir.</li>
     <li><strong>Cloudflare:</strong> magnetosphere.helyosfer.me'ye gelen bütün trafik, uzantının sunucuyla konuşması da dahil, saldırılara karşı koruma için Cloudflare üzerinden geçer. Bağlantı hem sana hem sunucumuza giden yolda şifrelidir, ama Cloudflare trafiği iletebilmek için arada çözer ve bu sırada IP adresini ve istek bilgilerini işler. Cloudflare'in işlediği veriler için <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare'in gizlilik politikası</a> geçerlidir.</li>
     <li><strong>Sunucu barındırma:</strong> veriler kiraladığımız bir sanal sunucuda tutulur.</li>
     <li><strong>Google Drive (yedek):</strong> veri kaybına karşı bize ait bir Google Drive hesabında iki tür yedek tutulur. Veritabanı yedeklerinde Kick tokenları şifreli durur ve şifreyi çözen anahtar bu yedeklerle birlikte saklanmaz. Sunucunun tam yedeği ise anahtar dahil sunucudaki her şeyi içerir; bu yedek sunucudan çıkmadan önce GPG ile şifrelenir ve onu açan özel anahtar sunucuda değil, yalnızca bizde durur.</li>
@@ -71,6 +87,7 @@
     <li><strong>Hesabını silmek:</strong> uzantının altındaki "Hesabımı sil" bağlantısıyla hesabını kendin silebilirsin. Oturumların, üyeliklerin, tokenların, sırada bekleyen yüklemelerin ve yalnızca senin üyesi olduğun ekipler hemen silinir; Kick'e verdiğin erişimin geri alınması da Kick'ten istenir. Başka ekiplerin ortak listesinde senin attığın ya da kaldırdığın banlar, o ekibin kaydı bozulmasın diye kalır; bu kayıtlarda adın yerine "silinmiş kullanıcı" görünür; Kick kullanıcı kimlik numaran da bu kayıtlardan silinir. Başkalarının da üyesi olduğu bir ekibin sahibiysen, önce sahipliği devretmen ya da ekibi silmen gerekir.</li>
     <li><strong>Ekip:</strong> ekip sahibi ekibi sildiğinde ekibe ait tüm kayıtlar silinir. Ekip sahibi ve yöneticiler, kaldırılan banları ve süresi dolan uzaklaştırmaları "Geçmişi sil" ile de silebilir. Bir ekipten istediğin an ayrılabilirsin.</li>
     <li><strong>Oturum:</strong> çıkış yaptığında oturumların kapanır; kullanılmayan oturumlar 30 gün sonra geçersiz olur.</li>
+    <li><strong>Sohbet ve ban olayları:</strong> mesajlar 14 gün tutulur. Sohbete yazanların özetleri ve kanallarda atılan banlar, kanal toplamaya açık bir ekipte kaldığı sürece saklanır. Hesabını sildiğinde bu olaylardan seninle ilgili kayıtlar da silinir.</li>
     <li><strong>Yedekler:</strong> veritabanı yedekleri sunucuda 14 gün, Google Drive'da 90 gün; sunucunun tam yedeği Google Drive'da 20 gün tutulur ve sonra kendiliğinden silinir. Silinen bir hesap ya da ekip, bu süre dolana kadar yalnızca yedeklerde kalır ve yalnızca bir arızadan sonra geri yükleme için kullanılır.</li>
     <li>Hesabını silmediğin sürece verilerin hizmet sunulduğu sürece saklanır. Uzantıyı kullanamıyorsan silme isteğini bize yazabilirsin; Kick ayarlarından uygulamanın erişimini istediğin an iptal edebilirsin.</li>
   </ul>
@@ -88,7 +105,7 @@
 
   <div lang="en" id="en">
     <h1>Privacy Policy</h1>
-    <p class="muted">Last updated: 27 November 2026</p>
+    <p class="muted">Last updated: 29 November 2026</p>
     <p>Magnetosphere is a browser extension and companion server (magnetosphere.helyosfer.me) that keeps a shared ban list for Kick moderators and moderation teams. It is not affiliated with or endorsed by Kick. This policy explains what data is processed when you use the extension and the server.</p>
     <p>Magnetosphere is open source, and anyone can run their own server. If you connect the extension to a different server, your data is held by whoever runs that server; this policy covers magnetosphere.helyosfer.me only.</p>
 
@@ -100,10 +117,26 @@
       <li><strong>Team data:</strong> teams you create or join, your role in each team, your broadcaster authority sharing setting, channels, banned or unbanned users, ban reasons and durations, who issued or lifted each ban and when, the result per channel, and the processing status of lists you bulk-upload.</li>
       <li><strong>Language preference:</strong> the extension sends your selected language with each request so the server can reply in it. The server does not store it, except alongside a pending sign-in request for at most 10 minutes.</li>
     </ul>
-    <p>From Kick we request only user information, channel information and permission to ban. We do not receive your email address, chat messages or any other Kick data.</p>
+    <p>When you sign in, we request only user information, channel information and permission to ban from Kick; we do not receive your email address or any other Kick data about your account. Chat and ban events from channels that teams add are described separately below.</p>
 
     <h2>Data about people who are banned</h2>
     <p>When someone is banned through Magnetosphere, their Kick user ID, username, and the reason and duration entered by the team are kept in that team's records and are visible only to that team's members. Even if they do not use Magnetosphere, they can ask to access or delete records about them using the address in "Your rights" below. The ban on Kick itself is the channel's decision; only the channel or its moderators can lift it.</p>
+
+    <h2>Chat and ban events in team channels</h2>
+    <p>When a team adds a channel to Magnetosphere, the server subscribes to that channel's chat messages and bans through Kick's official event system (webhooks). Kick sends these events to our server itself. We do not watch channels that aren't in a team, and we do not read or scrape Kick's pages.</p>
+    <p><strong>Why we collect it:</strong> we use this data only to improve Magnetosphere:</p>
+    <ul>
+      <li><strong>Making moderators' work easier:</strong> spotting spam bots and trolls who move from channel to channel early, showing moderators a person's ban history across team channels, and making unban requests quicker to review.</li>
+      <li><strong>Improving the user experience:</strong> understanding which spam and troll behaviour is common, and improving the extension and server accordingly.</li>
+      <li><strong>Developing new features:</strong> for example, a warning or scoring system that flags suspicious accounts to moderators in advance. If such a feature would use the data differently from what is described here (for example, sending it to an AI service or showing it to team members), we will update this page before the feature is turned on.</li>
+    </ul>
+    <p>We do not use this data for advertising, selling profiles, or any purpose outside Magnetosphere. From these events we keep:</p>
+    <ul>
+      <li><strong>People who chat:</strong> Kick user ID and username, when they first and last wrote in team channels, how many messages they wrote in which channel, the badge types on their latest message (e.g. subscriber, moderator) and whether their Kick account is verified.</li>
+      <li><strong>Messages:</strong> the message text, the channel and the time. Messages are deleted automatically after 14 days.</li>
+      <li><strong>Bans in those channels:</strong> the Kick ID and name of the banned person and of the moderator, the ban reason, time and duration. This includes bans issued with Kick's own ban button.</li>
+    </ul>
+    <p>For now this data is kept only on the server: it is not shown to team members, not shared with anyone and not sent to AI models. If that is going to change, we will update this page first. A team owner can have collection turned off for their team; until this setting is added to the extension, writing to <a href="mailto:destek@helyosfer.me">destek@helyosfer.me</a> is enough. Once a channel is no longer in any team that has collection on, everything collected from it is deleted within 10 minutes. Anyone who chats, even if they don't use Magnetosphere, can ask to access or delete records about them using the address in "Your rights" below.</p>
 
     <h2>What the extension stores in your browser</h2>
     <p>The session token, the selected team, the server address and your language choice. Usernames, reason, duration and channel choice you've set in the ban form but not yet sent are also kept in your browser so they survive the panel closing. The names, reason and channel choice are cleared when the ban goes through, and everything is cleared when you sign out; none of this is sent to the server. The extension does not read the pages you visit, collect browsing history or inject content scripts into any site. The right-click menu on kick.com only passes the text you selected, or the username in the link you right-clicked, to the panel. When you upload a list from a file, the file is read in your browser and only the usernames in it are sent to the server.</p>
@@ -126,7 +159,7 @@
     <h2>Sharing and service providers</h2>
     <p>We never sell data, and never share it for advertising or analytics. Only the following parties are involved in providing the service:</p>
     <ul>
-      <li><strong>Kick:</strong> sign-in, channel lookups, ban and unban requests are sent to Kick's official API.</li>
+      <li><strong>Kick:</strong> sign-in, channel lookups, ban and unban requests are sent to Kick's official API; chat and ban events from team channels come from Kick to our server through Kick's official webhook system.</li>
       <li><strong>Cloudflare:</strong> all traffic to magnetosphere.helyosfer.me, including the extension's communication with the server, passes through Cloudflare for protection against attacks. The connection is encrypted on both legs, to you and to our server, but Cloudflare decrypts the traffic in between to relay it and processes your IP address and request details while doing so. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a> applies to the data Cloudflare processes.</li>
       <li><strong>Server hosting:</strong> data is kept on a virtual server we rent.</li>
       <li><strong>Google Drive (backups):</strong> two kinds of backups are kept in a Google Drive account we own, to protect against data loss. In database backups, Kick tokens remain encrypted and the key that decrypts them is not stored with these backups. A full backup of the server contains everything on it, including that key; it is encrypted with GPG before it leaves the server, and the private key that opens it is not on the server but held only by us.</li>
@@ -137,6 +170,7 @@
       <li><strong>Deleting your account:</strong> use the "Delete my account" link at the bottom of the extension. Your sessions, memberships, tokens, pending uploads and any team of which you are the only member are deleted immediately, and Kick is asked to revoke the access you granted. Bans you issued or lifted that appear in other teams' shared lists are kept so those teams' records stay intact; they show "deleted user" instead of your name, and your numeric Kick user ID is removed from them as well. If you own a team that has other members, you need to transfer ownership or delete the team first.</li>
       <li><strong>Teams:</strong> when a team owner deletes a team, all of its records are deleted. The team owner and admins can also delete removed bans and ended timeouts with "Delete history". You can leave a team at any time.</li>
       <li><strong>Sessions:</strong> signing out ends your sessions; unused sessions expire after 30 days.</li>
+      <li><strong>Chat and ban events:</strong> messages are kept for 14 days. Summaries of people who chat and bans in channels are kept for as long as the channel is in a team that has collection on. Deleting your account also deletes records about you from these events.</li>
       <li><strong>Backups:</strong> database backups are kept for 14 days on the server and 90 days on Google Drive, and full server backups for 20 days on Google Drive, then deleted automatically. A deleted account or team remains only in backups until that period ends, and backups are used only to restore service after a failure.</li>
       <li>Unless you delete your account, your data is kept for as long as the service is provided. If you cannot use the extension, contact us to have your data removed; you can also revoke the app's access from your Kick settings at any time.</li>
     </ul>

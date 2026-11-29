@@ -70,7 +70,7 @@ CFG = {
     "chat_retention_days": int(os.environ.get("CHAT_RETENTION_DAYS", "14")),
 }
 
-VERSION = "0.15.2"
+VERSION = "0.15.3"
 SCOPES = "user:read channel:read moderation:ban"
 # Chrome'un getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
 REDIRECT_RE = re.compile(r"https://([a-p]{32})\.chromiumapp\.org/[A-Za-z0-9._~/-]*")
