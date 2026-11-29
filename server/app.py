@@ -1414,6 +1414,22 @@ def create_unban(db, team, actor, role, username, resolved=None, channels=None):
     if ban and ban["created_by"] != actor["id"] and ROLES[role] < ROLES["admin"]:
         raise ApiError(403, f"{slug} listede {ban['creator'] or 'başka bir üye'} tarafından banlanmış; "
                             "başkasının attığı banı yalnızca sahip ve yöneticiler kaldırabilir")
+    if not ban:
+        # Kick istek sınırı yüzünden yarım kalmış bir kaldırma: kayıt kaldırılmış görünür ama bazı kanallarda
+        # kişi hâlâ banlıdır. Sıra aynı adı yeniden denediğinde (ya da ad elle yeniden yazıldığında) yeni bir
+        # "dışarıda atılmış" kayıt açılmaz; eski kayıt kaldığı yerden tamamlanır.
+        stalled = db.execute(
+            "SELECT b.* FROM bans b WHERE b.team_id = ? AND b.target_id = ? AND b.revoked_at IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM ban_results r WHERE r.ban_id = b.id AND r.status = 'unban_failed' "
+            "AND r.detail LIKE '429%') ORDER BY b.id DESC", (team["id"], target_id)).fetchone()
+        if stalled:
+            status = {r["broadcaster_id"]: r["status"] for r in db.execute(
+                "SELECT broadcaster_id, status FROM ban_results WHERE ban_id = ?", (stalled["id"],))}
+            # Zaten kaldırılan kanal yeniden denenmez; Kick orada "banlı değil" diye hata verir.
+            pending = {c for c in chosen if status.get(c) != "unbanned"}
+            if pending:
+                apply_ban(db, stalled, actor, unban=True, everywhere=True, only=pending)
+            return db.execute("SELECT * FROM bans WHERE id = ?", (stalled["id"],)).fetchone()
     created = not ban
     if created:
         # Kayıt baştan kaldırılmış açılır; Kick isteği yarıda kalsa da listede aktif ban gibi görünmez.

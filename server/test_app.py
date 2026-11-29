@@ -30,7 +30,7 @@ USERS = {1: "yayinci-a", 2: "yayinci-b", 3: "yayinci-c", 10: "mod-ali", 11: "mod
          30: "sahip-u", 31: "mod-u", 32: "izleyici-u", 97: "trol-iki", 98: "eski-trol",
          40: "sahip-k", 41: "yayinci-k", 42: "baska-ekip", 60: "sahip-d", 61: "mod-d", 62: "disari-d",
          63: "sahip-o", 64: "yeni-o", 65: "sahip-q", 66: "mod-q", 67: "sahip-t", 68: "sahip-r", 69: "sahip-v", 70: "sahip-w", 71: "sahip-x",
-         72: "sahip-y", 73: "mod-y",
+         72: "sahip-y", 73: "mod-y", 74: "sahip-s",
          90: "sahip-z", 91: "mod-z1", 92: "mod-z2", 93: "izleyici-z", 94: "cikan-z", 95: "silinen-z",
          96: "hedef-z"}
 # mod-ali yalnızca yayinci-a'da, mod-m yalnızca yayinci-c'de moderatör
@@ -39,6 +39,7 @@ BANNED = set()               # (broadcaster_id, user_id)
 LOOKUPS = []                 # her kullanıcı sorgusunda istenen slug listesi
 REVOKED = set()              # hesap silinince geri alınan tokenlar
 PROBE = {"open": False}      # True iken kanal ekleme yoklaması (kişinin kendi banını kaldırması) geçer
+THROTTLE = {"unban": 0}      # sıfırdan büyükken ban kaldırma istekleri 429 alır (her istekte bir azalır)
 
 
 @contextlib.contextmanager
@@ -100,6 +101,9 @@ class FakeKick(BaseHTTPRequestHandler):
 
     def moderate(self, banned):
         body = json.loads(self.body())
+        if not banned and THROTTLE["unban"] > 0:
+            THROTTLE["unban"] -= 1
+            return self.reply(429, {"message": "Too Many Requests"})
         channel = body["broadcaster_user_id"]
         if self.uid() != channel and self.uid() not in MODS[channel]:
             if not banned and body["user_id"] == self.uid() and PROBE["open"]:
@@ -509,6 +513,51 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(queue(sahip, names[:-1], action="unban")[1], {"added": 6000, "skipped": 0})
         self.assertEqual(call(self.base, "DELETE", f"/teams/{tid}/imports/pending", sahip)[1]["removed"], 6000)
         BANNED.difference_update({b for b in BANNED if b[0] == 65})
+        app.LOGIN_HITS.clear()
+
+    def test_unban_queue_rate_limited(self):
+        """Kick istek sınırına takılan kaldırma, sıra yeniden denediğinde aynı kayıtta tamamlanır."""
+        app.LOGIN_HITS.clear()
+        sahip = self.login(74)
+        tid = call(self.base, "POST", "/teams", sahip, {"name": "Sınırlı kaldırma"})[1]["id"]
+        status = lambda: call(self.base, "GET", f"/teams/{tid}/imports", sahip)[1]
+        history = lambda: call(self.base, "GET", f"/teams/{tid}/bans?view=history", sahip)[1]["bans"]
+
+        def retry_now():
+            # Sıranın bekleme süresini atla: kayıt hemen yeniden alınabilsin.
+            app.PAUSE_UNTIL = 0
+            db = sqlite3.connect(app.CFG["db"])
+            db.execute("UPDATE queue SET retry_at = 0 WHERE team_id = ?", (tid,))
+            db.commit()
+            db.close()
+
+        call(self.base, "POST", f"/teams/{tid}/bans", sahip, {"username": "trol-iki"})
+        BANNED.add((74, 98))   # Kick'te elle atılmış, listede olmayan ban
+        self.assertIn((74, 97), BANNED)
+        call(self.base, "POST", f"/teams/{tid}/imports", sahip,
+             {"usernames": ["trol-iki", "eski-trol"], "action": "unban"})
+        try:
+            # Her ad için iki istek (ilk deneme ve kısa bekleyişten sonraki ikinci) 429 alır.
+            THROTTLE["unban"] = 4
+            self.assertTrue(app.process_next())
+            app.PAUSE_UNTIL = 0   # 429 sonrası sıranın genel beklemesi; ikinci ad da hemen denensin
+            self.assertTrue(app.process_next())
+            self.assertEqual(status()["counts"], {"pending": 2})
+            self.assertEqual({(74, 97), (74, 98)} & BANNED, {(74, 97), (74, 98)})
+            retry_now()
+            while app.process_next():
+                pass
+        finally:
+            THROTTLE["unban"] = 0
+            app.PAUSE_UNTIL = 0
+        self.assertEqual(status()["counts"], {"unbanned": 2})
+        self.assertEqual({(74, 97), (74, 98)} & BANNED, set())
+        # Her ad için tek kayıt kalır; ikinci deneme yeni bir "dışarıda atılmış" kayıt açmaz.
+        records = history()
+        self.assertEqual(sorted(b["target_name"] for b in records), ["eski-trol", "trol-iki"])
+        self.assertEqual({b["target_name"]: b["external"] for b in records}, {"trol-iki": False, "eski-trol": True})
+        for b in records:
+            self.assertEqual([r["status"] for r in b["results"]], ["unbanned"])
         app.LOGIN_HITS.clear()
 
     def test_hardening(self):
