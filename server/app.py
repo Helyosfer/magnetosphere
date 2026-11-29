@@ -63,6 +63,11 @@ CFG = {
     # Kick 429 dönerse hız kendiliğinden düşer, sorun çıkmadıkça yavaşça yükselir.
     "kick_rps": float(os.environ.get("KICK_REQUESTS_PER_SECOND", "1")),
     "kick_rps_max": float(os.environ.get("KICK_REQUESTS_PER_SECOND_MAX", "5")),
+    # 1: ekiplerin kanallarında Kick sohbet ve ban olaylarına abone olunur, gelenler kaydedilir.
+    # Kick geliştirici ayarlarındaki webhook adresi {public_url}/kick/webhook olmalı.
+    "collect_events": os.environ.get("COLLECT_EVENTS", "") == "1",
+    # Sohbet mesajlarının saklandığı gün sayısı; kullanıcı özetleri ve ban olayları kalır.
+    "chat_retention_days": int(os.environ.get("CHAT_RETENTION_DAYS", "14")),
 }
 
 VERSION = "0.15.2"
@@ -195,6 +200,48 @@ CREATE TABLE IF NOT EXISTS queue (
     scoped INTEGER NOT NULL DEFAULT 0  -- 1: kanalları kullanıcı seçti, ban kapsamı olarak kaydedilir
 );
 CREATE INDEX IF NOT EXISTS queue_pending ON queue (status, id);
+-- Kick webhook olayları: yalnızca ekiplerin eklediği kanallardan gelir (bkz. collect_channels).
+CREATE TABLE IF NOT EXISTS chat_users (
+    user_id INTEGER PRIMARY KEY,     -- sohbete yazan Kick kullanıcısı
+    username TEXT NOT NULL,
+    first_seen INTEGER NOT NULL,     -- kanallarımızda ilk mesajı; Kick hesap açılış tarihini vermiyor
+    last_seen INTEGER NOT NULL,
+    messages INTEGER NOT NULL DEFAULT 0,
+    verified INTEGER NOT NULL DEFAULT 0,
+    badges TEXT NOT NULL DEFAULT '[]'  -- JSON: son mesajdaki rozet türleri
+);
+CREATE TABLE IF NOT EXISTS chat_user_channels (
+    user_id INTEGER NOT NULL,
+    broadcaster_id INTEGER NOT NULL,
+    first_seen INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL,
+    messages INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, broadcaster_id)
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    message_id TEXT PRIMARY KEY,
+    broadcaster_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_messages_user ON chat_messages (user_id, created_at);
+CREATE INDEX IF NOT EXISTS chat_messages_time ON chat_messages (created_at);
+CREATE INDEX IF NOT EXISTS chat_messages_channel ON chat_messages (broadcaster_id);
+-- Kanallarda atılan banlar (Kick'in kendi ban düğmesiyle atılanlar dahil).
+CREATE TABLE IF NOT EXISTS channel_bans (
+    event_id TEXT PRIMARY KEY,       -- Kick-Event-Message-Id
+    broadcaster_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    moderator_id INTEGER,
+    moderator_name TEXT,
+    reason TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER               -- NULL = kalıcı
+);
+CREATE INDEX IF NOT EXISTS channel_bans_user ON channel_bans (user_id);
+CREATE INDEX IF NOT EXISTS channel_bans_channel ON channel_bans (broadcaster_id);
 """
 
 
@@ -236,6 +283,9 @@ def init_db():
     if "invite_hash" not in [c["name"] for c in db.execute("PRAGMA table_info(teams)")]:
         db.execute("ALTER TABLE teams ADD COLUMN invite_hash TEXT")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS teams_invite_hash ON teams (invite_hash)")
+    # Sohbet olaylarının toplanması ekip başına kapatılabilir; açık başlar.
+    if "collect" not in [c["name"] for c in db.execute("PRAGMA table_info(teams)")]:
+        db.execute("ALTER TABLE teams ADD COLUMN collect INTEGER NOT NULL DEFAULT 1")
     for team in db.execute("SELECT id, invite_code, invite_hash FROM teams").fetchall():
         code = unseal(team["invite_code"])
         if code and (not team["invite_hash"] or (fernet() and not team["invite_code"].startswith(SEALED))):
@@ -320,7 +370,14 @@ def forget_user(db, user_id):
     db.execute("UPDATE bans SET created_by = ? WHERE created_by = ?", (DELETED_USER, user_id))
     db.execute("UPDATE bans SET revoked_by = ? WHERE revoked_by = ?", (DELETED_USER, user_id))
     db.execute("DELETE FROM queue WHERE created_by = ?", (user_id,))
+    forget_chatter(db, user_id)
     db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+def forget_chatter(db, user_id):
+    """Kick olaylarından bu kullanıcı hakkında tutulan her şeyi siler."""
+    for table in ("chat_messages", "chat_user_channels", "chat_users", "channel_bans"):
+        db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
 
 
 class ApiError(Exception):
@@ -924,7 +981,7 @@ def invite_rotate(req, team_id):
 
 
 def team_update(req, team_id):
-    """Ekip ayarları: ad ve davet koduyla katılanların başlangıç rolü."""
+    """Ekip ayarları: ad, davet koduyla katılanların başlangıç rolü ve sohbet olaylarının toplanması."""
     team = team_for(req, team_id, need="owner")
     if "name" in req.body:
         name = text_field(req.body, "name", "Ekip adı")[:60]
@@ -935,6 +992,10 @@ def team_update(req, team_id):
         if req.body["join_role"] not in ("viewer", "mod"):
             raise ApiError(400, "Yeni katılanlar moderatör ya da izleyici olarak başlayabilir")
         req.db.execute("UPDATE teams SET join_role = ? WHERE id = ?", (req.body["join_role"], team["id"]))
+    if "collect" in req.body:
+        if not isinstance(req.body["collect"], bool):
+            raise ApiError(400, "Geçersiz istek")
+        req.db.execute("UPDATE teams SET collect = ? WHERE id = ?", (int(req.body["collect"]), team["id"]))
     return {}
 
 
@@ -997,6 +1058,7 @@ def team_get(req, team_id):
         "role": req.role,
         "lend": bool(team["lend"]),
         "join_role": team["join_role"],
+        "collect": bool(team["collect"]),
         # Davet kodu ban yetkisi dağıtır; yalnızca onu yönetebilenler görür.
         "invite_code": unseal(team["invite_code"]) if ROLES[req.role] >= ROLES["admin"] else "",
         "members": [{"id": m["id"], "name": m["name"], "owner": m["id"] == team["owner_id"],
@@ -1667,6 +1729,244 @@ def queue_worker():
             time.sleep(1)
 
 
+# Kick olayları (webhook). Yalnızca ekiplerin eklediği ve toplamayı kapatmamış ekiplerin kanallarına
+# abone olunur; Kick olayı bize kendisi gönderir, hiçbir sayfa okunmaz.
+EVENTS = ("chat.message.sent", "moderation.banned")
+MAX_CHAT_SUBSCRIPTIONS = 1000      # doğrulanmamış Kick uygulaması için chat.message.sent sınırı
+SYNC_INTERVAL = 600                # abonelik eşitleme ve eski kayıt temizliği aralığı (saniye)
+EVENT_MAX_AGE = 24 * 3600          # imzası doğru ama bundan eski olay yeniden gönderim sayılır, atılır
+KEY_REFRESH = 600                  # imza tutmazsa Kick'in açık anahtarı en sık bu aralıkla yeniden alınır
+PUBLIC_KEY = {"key": None, "fetched": 0.0}
+PUBLIC_KEY_LOCK = threading.Lock()
+APP_TOKEN = {"token": "", "expires": 0.0}
+
+
+def fetch_public_key():
+    """Kick'in webhook imza anahtarı. Belge yanıtı JSON (data.public_key) gösteriyor; düz PEM de kabul edilir."""
+    from cryptography.hazmat.primitives import serialization
+    req = urllib.request.Request(CFG["kick_api"] + "/public/v1/public-key",
+                                 headers={"Accept": "application/json", "User-Agent": "kick-crossban/0.1"})
+    with urllib.request.urlopen(req, timeout=15) as res:
+        raw = res.read()
+    if raw.lstrip().startswith(b"{"):
+        raw = json.loads(raw)["data"]["public_key"].encode()
+    return serialization.load_pem_public_key(raw)
+
+
+def public_key(refresh=False):
+    with PUBLIC_KEY_LOCK:
+        stale = refresh and time.time() - PUBLIC_KEY["fetched"] > KEY_REFRESH
+        if PUBLIC_KEY["key"] is None or stale:
+            try:
+                PUBLIC_KEY["key"] = fetch_public_key()
+            except Exception as e:
+                print(f"Kick açık anahtarı alınamadı: {e!r}")
+            PUBLIC_KEY["fetched"] = time.time()
+        return PUBLIC_KEY["key"]
+
+
+def signature_ok(message_id, timestamp, raw, signature):
+    """Kick-Event-Signature: "{id}.{zaman}.{gövde}" üzerine RSA PKCS#1 v1.5 + SHA-256, base64."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+    try:
+        sig = base64.b64decode(signature, validate=True)
+    except ValueError:
+        return False
+    signed = f"{message_id}.{timestamp}.".encode() + raw
+    for refresh in (False, True):    # anahtar değişmiş olabilir: bir kez yenisi alınıp tekrar denenir
+        key = public_key(refresh)
+        if key is None:
+            return False
+        try:
+            key.verify(sig, signed, padding.PKCS1v15(), hashes.SHA256())
+            return True
+        except InvalidSignature:
+            continue
+    return False
+
+
+def parse_time(value):
+    """RFC 3339 zamanı Unix saniyesine çevirir; geçersizse None."""
+    from datetime import datetime
+    if not isinstance(value, str) or not value:
+        return None
+    # Saniye kesri atılır: Kick nanosaniye yazabilir, fromisoformat en çok altı hane kabul eder.
+    value = re.sub(r"\.\d+", "", value.strip()).replace("Z", "+00:00").replace("z", "+00:00")
+    try:
+        stamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return None
+    return int(stamp.timestamp())
+
+
+def collect_channels(db):
+    """Olaylarına abone olunacak kanallar: toplamayı kapatmamış en az bir ekipte bulunanlar."""
+    return {r[0] for r in db.execute(
+        "SELECT DISTINCT c.broadcaster_id FROM channels c JOIN teams t ON t.id = c.team_id "
+        "WHERE t.collect = 1 ORDER BY c.broadcaster_id LIMIT ?", (MAX_CHAT_SUBSCRIPTIONS,))}
+
+
+def kick_user(value):
+    """Olaydaki kullanıcı nesnesinden (kimlik, ad); eksikse None."""
+    if not isinstance(value, dict):
+        return None
+    uid, name = value.get("user_id"), value.get("username")
+    if not isinstance(uid, int) or isinstance(uid, bool) or not isinstance(name, str):
+        return None
+    return uid, name[:64]
+
+
+def store_chat(db, event, now):
+    channel, sender = kick_user(event.get("broadcaster")), kick_user(event.get("sender"))
+    message_id, content = event.get("message_id"), event.get("content")
+    if not channel or not sender or not isinstance(message_id, str) or not isinstance(content, str):
+        return
+    if channel[0] not in collect_channels(db):
+        return
+    sent_at = parse_time(event.get("created_at")) or now
+    raw = event["sender"]
+    identity = raw.get("identity") if isinstance(raw.get("identity"), dict) else {}
+    badges = sorted({b["type"] for b in identity.get("badges") or []
+                     if isinstance(b, dict) and isinstance(b.get("type"), str)})
+    uid, name = sender
+    with transaction(db):
+        if db.execute("INSERT OR IGNORE INTO chat_messages (message_id, broadcaster_id, user_id, content, created_at) "
+                      "VALUES (?,?,?,?,?)", (message_id[:64], channel[0], uid, content[:500], sent_at)).rowcount == 0:
+            return
+        db.execute(
+            "INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
+            "VALUES (?,?,?,?,1,?,?) ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, "
+            "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
+            "messages = messages + 1, verified = excluded.verified, badges = excluded.badges",
+            (uid, name, sent_at, sent_at, int(raw.get("is_verified") is True), json.dumps(badges)))
+        db.execute(
+            "INSERT INTO chat_user_channels (user_id, broadcaster_id, first_seen, last_seen, messages) "
+            "VALUES (?,?,?,?,1) ON CONFLICT(user_id, broadcaster_id) DO UPDATE SET "
+            "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
+            "messages = messages + 1", (uid, channel[0], sent_at, sent_at))
+
+
+def store_channel_ban(db, event, event_id, now):
+    channel, target = kick_user(event.get("broadcaster")), kick_user(event.get("banned_user"))
+    if not channel or not target or channel[0] not in collect_channels(db):
+        return
+    moderator = kick_user(event.get("moderator")) or (None, None)
+    meta = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
+    reason = meta.get("reason") if isinstance(meta.get("reason"), str) else ""
+    db.execute(
+        "INSERT OR IGNORE INTO channel_bans (event_id, broadcaster_id, user_id, username, moderator_id, "
+        "moderator_name, reason, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (event_id, channel[0], target[0], target[1], moderator[0], moderator[1], reason[:200],
+         parse_time(meta.get("created_at")) or now, parse_time(meta.get("expires_at"))))
+
+
+def receive_event(headers, raw):
+    """Kick'ten gelen bir webhook isteğini işler, HTTP durum kodunu döndürür."""
+    if not CFG["collect_events"]:
+        return 200     # toplama kapalı: eski abonelikten gelen olay sessizce atılır
+    message_id = headers.get("Kick-Event-Message-Id") or ""
+    timestamp = headers.get("Kick-Event-Message-Timestamp") or ""
+    if not message_id or len(message_id) > 64 or not timestamp:
+        return 400
+    if not signature_ok(message_id, timestamp, raw, headers.get("Kick-Event-Signature") or ""):
+        return 401
+    now = int(time.time())
+    sent = parse_time(timestamp)
+    if sent is None or now - sent > EVENT_MAX_AGE:
+        return 400
+    try:
+        event = json.loads(raw)
+    except (ValueError, RecursionError):
+        return 400
+    if not isinstance(event, dict):
+        return 400
+    # Aynı olay iki kez gelirse ikincisi yok sayılır: mesajlar ve banlar Kick kimlikleriyle saklanır.
+    db = connect()
+    try:
+        kind = headers.get("Kick-Event-Type")
+        if kind == "chat.message.sent":
+            store_chat(db, event, now)
+        elif kind == "moderation.banned":
+            store_channel_ban(db, event, message_id, now)
+        return 200
+    finally:
+        db.close()
+
+
+def app_token():
+    """Uygulamanın kendi erişim tokenı (client credentials); abonelikler bununla yönetilir."""
+    if APP_TOKEN["token"] and APP_TOKEN["expires"] - 60 > time.time():
+        return APP_TOKEN["token"]
+    status, tokens = http("POST", CFG["kick_id"] + "/oauth/token", form={
+        "grant_type": "client_credentials", "client_id": CFG["client_id"], "client_secret": CFG["client_secret"]})
+    if status != 200 or "access_token" not in tokens:
+        print(f"Kick uygulama tokenı alınamadı: {status}")
+        return ""
+    APP_TOKEN.update(token=tokens["access_token"], expires=time.time() + int(tokens.get("expires_in", 3600)))
+    return APP_TOKEN["token"]
+
+
+def sync_subscriptions(db):
+    """Kick'teki abonelikleri ekiplerin kanal listesine eşitler."""
+    wanted = collect_channels(db)
+    token = app_token()
+    if not token:
+        return
+    status, payload = http("GET", CFG["kick_api"] + "/public/v1/events/subscriptions", token=token)
+    if status != 200:
+        print(f"Kick abonelik listesi alınamadı: {status} {payload.get('message', '')}")
+        return
+    current = {}       # kanal -> {olay: abonelik kimliği}
+    for sub in payload.get("data") or []:
+        if isinstance(sub, dict) and sub.get("event") in EVENTS and isinstance(sub.get("broadcaster_user_id"), int):
+            current.setdefault(sub["broadcaster_user_id"], {})[sub["event"]] = str(sub.get("id"))
+    stale = [sid for channel, subs in current.items() if channel not in wanted for sid in subs.values()]
+    for i in range(0, len(stale), 50):
+        query = urllib.parse.urlencode([("id", sid) for sid in stale[i:i + 50]])
+        status, payload = http("DELETE", CFG["kick_api"] + "/public/v1/events/subscriptions?" + query, token=token)
+        if status not in (200, 204):
+            print(f"Kick aboneliği kapatılamadı: {status} {payload.get('message', '')}")
+    for channel in sorted(wanted):
+        missing = [e for e in EVENTS if e not in current.get(channel, {})]
+        if not missing:
+            continue
+        status, payload = http("POST", CFG["kick_api"] + "/public/v1/events/subscriptions", token=token, body={
+            "broadcaster_user_id": channel, "method": "webhook",
+            "events": [{"name": e, "version": 1} for e in missing]})
+        errors = [r.get("error") for r in payload.get("data") or [] if isinstance(r, dict) and r.get("error")]
+        if status != 200 or errors:
+            print(f"Kick aboneliği açılamadı (kanal {channel}): {status} {errors or payload.get('message', '')}")
+
+
+def prune_events(db, now=None):
+    """Süresi dolan mesajları ve artık toplanmayan kanalların bütün verisini siler."""
+    now = int(now or time.time())
+    wanted = sorted(collect_channels(db))
+    gone = f"broadcaster_id NOT IN ({','.join('?' * len(wanted))})" if wanted else "1"
+    with transaction(db):
+        db.execute("DELETE FROM chat_messages WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
+        for table in ("chat_messages", "chat_user_channels", "channel_bans"):
+            db.execute(f"DELETE FROM {table} WHERE {gone}", wanted)
+        db.execute("DELETE FROM chat_users WHERE user_id NOT IN (SELECT user_id FROM chat_user_channels)")
+
+
+def event_worker():
+    while True:
+        db = connect()
+        try:
+            sync_subscriptions(db)
+            prune_events(db)
+        except Exception as e:  # işçi hiçbir koşulda durmamalı
+            print(f"Olay işçisi hatası: {e!r}")
+        finally:
+            db.close()
+        time.sleep(SYNC_INTERVAL)
+
+
 # (metot, yol deseni, handler, oturum gerekli mi)
 ROUTES = [
     ("GET", r"/auth/login", auth_login, False),
@@ -1930,6 +2230,8 @@ class Handler(BaseHTTPRequestHandler):
         verb = "GET" if self.command == "HEAD" else self.command
         if verb == "GET" and url.path in WEB_PAGES:
             return self.send_page(*WEB_PAGES[url.path])
+        if verb == "POST" and url.path == "/kick/webhook":
+            return self.kick_webhook()
         query = dict(urllib.parse.parse_qsl(url.query))
         db = connect()
         raw_length = self.headers.get("Content-Length") or "0"
@@ -1983,6 +2285,23 @@ class Handler(BaseHTTPRequestHandler):
             db.close()
             self.discard_body(unread)
 
+    def kick_webhook(self):
+        """Kick olay bildirimi: oturum yok, imza gövdenin ham baytları üzerinden doğrulanır."""
+        raw_length = self.headers.get("Content-Length") or ""
+        if not raw_length.isdigit() or int(raw_length) > MAX_BODY_BYTES:
+            self.close_connection = True
+            return self.send_json(413 if raw_length.isdigit() else 400)
+        try:
+            raw = self.read_body(int(raw_length))
+        except ApiError:
+            return self.send_json(400)
+        try:
+            status = receive_event(self.headers, raw)
+        except Exception:
+            print(f"Kick olayı işlenemedi:\n{traceback.format_exc()}")
+            status = 500
+        self.send_json(status)
+
     def discard_body(self, unread):
         """Okunmadan reddedilen gövde akışta kalıp sonraki isteği bozmasın: küçükse boşaltılır, değilse bağlantı kapanır."""
         if not unread:
@@ -2013,6 +2332,9 @@ def main():
     db.close()
     for _ in range(CFG["queue_workers"]):
         threading.Thread(target=queue_worker, daemon=True).start()
+    if CFG["collect_events"]:
+        threading.Thread(target=event_worker, daemon=True).start()
+        print(f"Kick olayları toplanıyor; webhook adresi: {CFG['public_url']}/kick/webhook")
     server = Server((CFG["host"], CFG["port"]), Handler)
     print(f"Dinleniyor: http://{CFG['host']}:{CFG['port']}  (callback: {CFG['public_url']}/auth/callback)")
     server.serve_forever()

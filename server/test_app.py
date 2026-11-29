@@ -1,4 +1,5 @@
 """Sahte bir Kick API'sine karşı uçtan uca testler: python -m unittest test_app"""
+import base64
 import email.message
 import http.client
 import json
@@ -16,6 +17,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 import contextlib
 
@@ -30,7 +33,7 @@ USERS = {1: "yayinci-a", 2: "yayinci-b", 3: "yayinci-c", 10: "mod-ali", 11: "mod
          30: "sahip-u", 31: "mod-u", 32: "izleyici-u", 97: "trol-iki", 98: "eski-trol",
          40: "sahip-k", 41: "yayinci-k", 42: "baska-ekip", 60: "sahip-d", 61: "mod-d", 62: "disari-d",
          63: "sahip-o", 64: "yeni-o", 65: "sahip-q", 66: "mod-q", 67: "sahip-t", 68: "sahip-r", 69: "sahip-v", 70: "sahip-w", 71: "sahip-x",
-         72: "sahip-y", 73: "mod-y", 74: "sahip-s",
+         72: "sahip-y", 73: "mod-y", 74: "sahip-s", 75: "sahip-e", 76: "sahip-kapali",
          90: "sahip-z", 91: "mod-z1", 92: "mod-z2", 93: "izleyici-z", 94: "cikan-z", 95: "silinen-z",
          96: "hedef-z"}
 # mod-ali yalnızca yayinci-a'da, mod-m yalnızca yayinci-c'de moderatör
@@ -40,6 +43,12 @@ LOOKUPS = []                 # her kullanıcı sorgusunda istenen slug listesi
 REVOKED = set()              # hesap silinince geri alınan tokenlar
 PROBE = {"open": False}      # True iken kanal ekleme yoklaması (kişinin kendi banını kaldırması) geçer
 THROTTLE = {"unban": 0}      # sıfırdan büyükken ban kaldırma istekleri 429 alır (her istekte bir azalır)
+# Kick'in webhook imza anahtarı ve uygulama tokenıyla açılan olay abonelikleri.
+SIGNER = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+SIGNER_PEM = SIGNER.public_key().public_bytes(serialization.Encoding.PEM,
+                                              serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+SUBS = {}                    # abonelik kimliği -> {"broadcaster_user_id", "event"}
+APP_TOKEN = "app-tok"
 
 
 @contextlib.contextmanager
@@ -73,8 +82,30 @@ class FakeKick(BaseHTTPRequestHandler):
     def body(self):
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
+    def subscriptions(self, method):
+        if self.headers["Authorization"] != f"Bearer {APP_TOKEN}":
+            return self.reply(401, {"message": "Unauthorized"})
+        url = urllib.parse.urlsplit(self.path)
+        if method == "GET":
+            return self.reply(200, {"data": [dict(id=k, **v) for k, v in SUBS.items()]})
+        if method == "DELETE":
+            for sid in urllib.parse.parse_qs(url.query).get("id", []):
+                SUBS.pop(sid, None)
+            return self.reply(204, {})
+        body = json.loads(self.body())
+        data = []
+        for event in body["events"]:
+            sid = f"sub-{len(SUBS) + 1}-{body['broadcaster_user_id']}-{event['name']}"
+            SUBS[sid] = {"broadcaster_user_id": body["broadcaster_user_id"], "event": event["name"]}
+            data.append({"name": event["name"], "version": event["version"], "subscription_id": sid, "error": None})
+        return self.reply(200, {"data": data})
+
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
+        if url.path == "/public/v1/public-key":
+            return self.reply(200, {"data": {"public_key": SIGNER_PEM}, "message": "OK"})
+        if url.path == "/public/v1/events/subscriptions":
+            return self.subscriptions("GET")
         if url.path == "/public/v1/users":
             return self.reply(200, {"data": [{"user_id": self.uid(), "name": USERS[self.uid()]}]})
         if url.path == "/public/v1/channels":
@@ -87,8 +118,12 @@ class FakeKick(BaseHTTPRequestHandler):
         self.reply(404, {})
 
     def do_POST(self):
+        if self.path == "/public/v1/events/subscriptions":
+            return self.subscriptions("POST")
         if self.path == "/oauth/token":
             form = dict(urllib.parse.parse_qsl(self.body().decode()))
+            if form["grant_type"] == "client_credentials":
+                return self.reply(200, {"access_token": APP_TOKEN, "expires_in": 3600})
             return self.reply(200, {"access_token": "tok-" + form["code"],
                                     "refresh_token": "ref", "expires_in": 3600})
         if self.path.startswith("/oauth/revoke"):
@@ -97,6 +132,8 @@ class FakeKick(BaseHTTPRequestHandler):
         self.moderate(banned=True)
 
     def do_DELETE(self):
+        if self.path.startswith("/public/v1/events/subscriptions"):
+            return self.subscriptions("DELETE")
         self.moderate(banned=False)
 
     def moderate(self, banned):
@@ -1607,6 +1644,119 @@ class CrossBanTest(unittest.TestCase):
         # 50 kanallı birleşik ayrıntının her parçası çevrilir.
         detail = "; ".join(f"kanal-{i}: 429: Kick istek sınırı; biraz sonra tekrar dene" for i in range(50))
         self.assertEqual(L(detail, "pt").count("limite de solicitações da Kick; tente de novo daqui a pouco"), 50)
+
+
+    def webhook(self, kind, event, message_id, sent=None, signature=None):
+        """Kick'in imzalayıp gönderdiği gibi bir olay yollar; durum kodunu döndürür."""
+        raw = json.dumps(event).encode()
+        stamp = sent or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        sig = signature or base64.b64encode(SIGNER.sign(f"{message_id}.{stamp}.".encode() + raw,
+                                                         padding.PKCS1v15(), hashes.SHA256())).decode()
+        req = urllib.request.Request(self.base + "/kick/webhook", data=raw, method="POST", headers={
+            "Content-Type": "application/json", "Kick-Event-Message-Id": message_id,
+            "Kick-Event-Message-Timestamp": stamp, "Kick-Event-Signature": sig,
+            "Kick-Event-Type": kind, "Kick-Event-Version": "1"})
+        try:
+            with OPENER.open(req) as res:
+                return res.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_kick_events(self):
+        sahip = self.login(75)
+        kapali = self.login(76)
+        _, team, _ = call(self.base, "POST", "/teams", sahip, {"name": "Olaylar"})
+        _, off, _ = call(self.base, "POST", "/teams", kapali, {"name": "Toplamasin"})
+        self.assertTrue(call(self.base, "GET", f"/teams/{team['id']}", sahip)[1]["collect"])
+        # Toplamayı ekip sahibi kapatabilir; kapalı ekibin kanalı (76) abone listesine girmez.
+        self.assertEqual(call(self.base, "POST", f"/teams/{off['id']}/settings", kapali, {"collect": "hayir"})[0], 400)
+        self.assertEqual(call(self.base, "POST", f"/teams/{off['id']}/settings", kapali, {"collect": False})[0], 200)
+        self.assertFalse(call(self.base, "GET", f"/teams/{off['id']}", kapali)[1]["collect"])
+
+        def chat(channel, message_id, content, sender=555, when="2026-11-29T20:15:02Z"):
+            return {"message_id": message_id, "content": content, "created_at": when,
+                    "broadcaster": {"user_id": channel, "username": USERS.get(channel, "x"), "channel_slug": "x"},
+                    "sender": {"user_id": sender, "username": "trol123", "is_verified": False,
+                               "identity": {"username_color": "#fff",
+                                            "badges": [{"text": "Abone", "type": "subscriber"}]}}}
+
+        def rows(sql, *args):
+            db = app.connect()
+            try:
+                return [tuple(r) for r in db.execute(sql, args)]
+            finally:
+                db.close()
+
+        def run(*steps):
+            db = app.connect()
+            try:
+                for step in steps:
+                    step(db)
+            finally:
+                db.close()
+
+        def mine():
+            """Bu testin kanallarına (75, 76 ve listede olmayan 999) ait abonelikler."""
+            return sorted((v["broadcaster_user_id"], v["event"]) for v in SUBS.values()
+                          if v["broadcaster_user_id"] in (75, 76, 999))
+
+        app.PUBLIC_KEY.update(key=None, fetched=0)
+        app.APP_TOKEN.update(token="", expires=0)
+        SUBS.clear()
+        SUBS["eski"] = {"broadcaster_user_id": 999, "event": "chat.message.sent"}
+        try:
+            # Toplama kapalıyken Kick'e 200 dönülür ama hiçbir şey yazılmaz.
+            self.assertEqual(self.webhook("chat.message.sent", chat(75, "m0", "selam"), "e0"), 200)
+            self.assertEqual(rows("SELECT COUNT(*) FROM chat_messages"), [(0,)])
+            app.CFG["collect_events"] = True
+
+            # Abonelikler ekiplerin kanallarına eşitlenir: listede olmayan kanalın aboneliği kapanır.
+            run(app.sync_subscriptions)
+            self.assertEqual(mine(), [(75, "chat.message.sent"), (75, "moderation.banned")])
+            count = len(SUBS)
+            run(app.sync_subscriptions)    # ikinci eşitleme bir şey değiştirmez
+            self.assertEqual(len(SUBS), count)
+
+            self.assertEqual(self.webhook("chat.message.sent", chat(75, "m1", "bedava coin link.xyz"), "e1"), 200)
+            # Aynı mesaj tekrar gelirse sayılmaz; imzası tutmayan, eski ya da toplanmayan kanaldan gelen yazılmaz.
+            self.assertEqual(self.webhook("chat.message.sent", chat(75, "m1", "bedava coin link.xyz"), "e1"), 200)
+            self.assertEqual(self.webhook("chat.message.sent", chat(75, "m2", "sahte"), "e2",
+                                          signature=base64.b64encode(b"x" * 256).decode()), 401)
+            self.assertEqual(self.webhook("chat.message.sent", chat(75, "m3", "eski"), "e3",
+                                          sent="2020-01-01T00:00:00Z"), 400)
+            self.assertEqual(self.webhook("chat.message.sent", chat(76, "m4", "kapali ekip"), "e4"), 200)
+            self.assertEqual(self.webhook("chat.message.sent",
+                                          chat(75, "m5", "ikinci", when="2026-11-29T20:16:00Z"), "e5"), 200)
+            self.assertEqual(rows("SELECT message_id, broadcaster_id, user_id FROM chat_messages ORDER BY message_id"),
+                             [("m1", 75, 555), ("m5", 75, 555)])
+            first = app.parse_time("2026-11-29T20:15:02Z")
+            self.assertEqual(rows("SELECT username, first_seen, messages, badges FROM chat_users"),
+                             [("trol123", first, 2, '["subscriber"]')])
+            self.assertEqual(rows("SELECT broadcaster_id, messages FROM chat_user_channels"), [(75, 2)])
+
+            ban = {"broadcaster": {"user_id": 75, "username": "sahip-e"},
+                   "moderator": {"user_id": 75, "username": "sahip-e"},
+                   "banned_user": {"user_id": 555, "username": "trol123"},
+                   "metadata": {"reason": "spam", "created_at": "2026-11-29T20:17:00Z", "expires_at": None}}
+            self.assertEqual(self.webhook("moderation.banned", ban, "b1"), 200)
+            self.assertEqual(self.webhook("moderation.banned", ban, "b1"), 200)
+            self.assertEqual(rows("SELECT broadcaster_id, user_id, moderator_name, reason, expires_at FROM channel_bans"),
+                             [(75, 555, "sahip-e", "spam", None)])
+
+            # Süresi dolan mesaj silinir, kullanıcı özeti kalır.
+            run(lambda db: app.prune_events(db, now=first + app.CFG["chat_retention_days"] * 86400 + 30))
+            self.assertEqual(rows("SELECT message_id FROM chat_messages"), [("m5",)])
+            self.assertEqual(rows("SELECT COUNT(*) FROM chat_users"), [(1,)])
+
+            # Ekip toplamayı kapatınca kanalın bütün verisi silinir ve aboneliği kapanır.
+            self.assertEqual(call(self.base, "POST", f"/teams/{team['id']}/settings", sahip, {"collect": False})[0], 200)
+            run(app.prune_events, app.sync_subscriptions)
+            for table in ("chat_messages", "chat_user_channels", "chat_users", "channel_bans"):
+                self.assertEqual(rows(f"SELECT COUNT(*) FROM {table}"), [(0,)], table)
+            self.assertEqual(mine(), [])
+        finally:
+            app.CFG["collect_events"] = False
+            SUBS.clear()
 
 
 class VerifyToolTest(unittest.TestCase):
