@@ -41,8 +41,14 @@ GÜVENLİK VE GİZLİLİK
 • Verilerin şifreli: Kick erişim anahtarların ve ekip davet kodları sunucuda şifreli saklanır; uzantıyla sunucu arasındaki bağlantı her zaman şifrelidir (HTTPS).
 • Yapay zekâ destekli güvenlik: Sunucu altyapısı, veritabanı ve kod, siber güvenlik odaklı yapay zekâ modelleri desteğiyle denetlenir ve güncellenir; bulunan açıklar yeni sürümlerde kapatılır.
 • Gereksiz erişim yok: Uzantı ziyaret ettiğin sitelere kod eklemez ve gezinme geçmişini okumaz.
+• Spam'e karşı kanal olayları: Ekibe eklenen kanalların sohbet ve ban olayları, spam ve kötüye kullanımla mücadele için Kick'in resmî sistemi üzerinden alınır. Sohbet mesajları 14 gün sonra silinir; ayrıntılar gizlilik politikasında.
 • Hesap silme: Hesabını ve verilerini istediğin an panelden silebilirsin.
 • Açık kaynak: Magnetosphere GPL-3.0 lisansıyla yayımlanır. Kaynak kodu: https://github.com/Helyosfer/magnetosphere
+
+YENİLİKLER (0.15.4)
+• Gizlilik politikası güncellendi ve daha ayrıntılı hale getirildi.
+• Ekip kanallarındaki spam ve bot saldırılarını daha iyi tanımak için altyapı iyileştirmeleri yapıldı.
+• Hesap silme işlemi, kanal kayıtlarındaki moderatör bilgilerini de kapsayacak şekilde genişletildi.
 
 DESTEK VE GERİ BİLDİRİM
 Soru, sorun ve önerilerin için: destek@helyosfer.me
@@ -66,8 +72,14 @@ SECURITY AND PRIVACY
 • Your data is encrypted: Your Kick access tokens and team invite codes are stored encrypted on the server, and the connection between the extension and the server is always encrypted (HTTPS).
 • AI-assisted security: The server infrastructure, database and code are audited and updated with the help of cybersecurity-focused AI models; vulnerabilities that are found are fixed in new releases.
 • No unnecessary access: The extension doesn't inject code into the sites you visit and doesn't read your browsing history.
+• Channel events against spam: Chat and ban events from channels added to a team are received through Kick's official system to fight spam and abuse. Chat messages are deleted after 14 days; see the privacy policy for details.
 • Account deletion: You can delete your account and data from the panel at any time.
 • Open source: Magnetosphere is released under the GPL-3.0 license. Source code: https://github.com/Helyosfer/magnetosphere
+
+WHAT'S NEW (0.15.4)
+• The privacy policy has been updated and made more detailed.
+• Infrastructure improvements to better recognise spam and bot attacks in team channels.
+• Account deletion now also removes moderator details from channel records.
 ```
 
 ### Español
@@ -80,8 +92,14 @@ SEGURIDAD Y PRIVACIDAD
 • Tus datos, cifrados: Tus tokens de acceso de Kick y los códigos de invitación del equipo se guardan cifrados en el servidor, y la conexión entre la extensión y el servidor siempre está cifrada (HTTPS).
 • Seguridad con apoyo de IA: La infraestructura del servidor, la base de datos y el código se auditan y actualizan con el apoyo de modelos de IA especializados en ciberseguridad; las vulnerabilidades encontradas se corrigen en nuevas versiones.
 • Sin accesos innecesarios: La extensión no inserta código en los sitios que visitas ni lee tu historial de navegación.
+• Eventos del canal contra el spam: Los eventos de chat y baneo de los canales añadidos a un equipo se reciben a través del sistema oficial de Kick para combatir el spam y el abuso. Los mensajes del chat se eliminan a los 14 días; más detalles en la política de privacidad.
 • Eliminación de la cuenta: Puedes eliminar tu cuenta y tus datos desde el panel cuando quieras.
 • Código abierto: Magnetosphere se publica bajo la licencia GPL-3.0. Código fuente: https://github.com/Helyosfer/magnetosphere
+
+NOVEDADES (0.15.4)
+• La política de privacidad se ha actualizado y ahora es más detallada.
+• Mejoras de infraestructura para reconocer mejor los ataques de spam y bots en los canales del equipo.
+• Al eliminar la cuenta, ahora también se eliminan los datos del moderador de los registros de los canales.
 ```
 
 ### Português (Brasil)
@@ -94,8 +112,14 @@ SEGURANÇA E PRIVACIDADE
 • Seus dados criptografados: Seus tokens de acesso da Kick e os códigos de convite da equipe ficam criptografados no servidor, e a conexão entre a extensão e o servidor é sempre criptografada (HTTPS).
 • Segurança com apoio de IA: A infraestrutura do servidor, o banco de dados e o código são auditados e atualizados com o apoio de modelos de IA focados em cibersegurança; as vulnerabilidades encontradas são corrigidas em novas versões.
 • Sem acessos desnecessários: A extensão não insere código nos sites que você visita e não lê seu histórico de navegação.
+• Eventos do canal contra spam: Os eventos de chat e de ban dos canais adicionados a uma equipe são recebidos pelo sistema oficial da Kick para combater spam e abuso. As mensagens do chat são excluídas após 14 dias; detalhes na política de privacidade.
 • Exclusão da conta: Você pode excluir sua conta e seus dados pelo painel quando quiser.
 • Código aberto: O Magnetosphere é publicado sob a licença GPL-3.0. Código-fonte: https://github.com/Helyosfer/magnetosphere
+
+NOVIDADES (0.15.4)
+• A política de privacidade foi atualizada e ficou mais detalhada.
+• Melhorias de infraestrutura para reconhecer melhor ataques de spam e bots nos canais da equipe.
+• A exclusão da conta agora também remove os dados do moderador dos registros dos canais.
 ```
 
 ### العربية
@@ -108,8 +132,14 @@ SEGURANÇA E PRIVACIDADE
 • بياناتك مشفّرة: تُخزَّن رموز الوصول إلى Kick ورموز دعوة الفريق مشفّرةً على الخادم، والاتصال بين الإضافة والخادم مشفّر دائمًا (HTTPS).
 • أمان بمساعدة الذكاء الاصطناعي: تُدقَّق البنية التحتية للخادم وقاعدة البيانات والشيفرة وتُحدَّث بمساعدة نماذج ذكاء اصطناعي متخصصة في الأمن السيبراني، وتُصلَح الثغرات المكتشفة في الإصدارات الجديدة.
 • لا وصول غير ضروري: لا تضيف الإضافة شيفرة إلى المواقع التي تزورها ولا تقرأ سجل التصفح.
+• أحداث القنوات لمكافحة الرسائل المزعجة: تُستقبَل أحداث الدردشة والحظر في القنوات المضافة إلى الفريق عبر نظام Kick الرسمي لمكافحة الرسائل المزعجة وإساءة الاستخدام. تُحذف رسائل الدردشة بعد 14 يومًا، والتفاصيل في سياسة الخصوصية.
 • حذف الحساب: يمكنك حذف حسابك وبياناتك من اللوحة في أي وقت.
 • مفتوح المصدر: يُنشر Magnetosphere بترخيص GPL-3.0. الشيفرة المصدرية: https://github.com/Helyosfer/magnetosphere
+
+الجديد (0.15.4)
+• تم تحديث سياسة الخصوصية وأصبحت أكثر تفصيلًا.
+• تحسينات في البنية التحتية للتعرّف بشكل أفضل على هجمات الرسائل المزعجة والروبوتات في قنوات الفريق.
+• حذف الحساب يزيل الآن أيضًا بيانات المشرف من سجلات القنوات.
 ```
 
 ### Deutsch
@@ -122,8 +152,14 @@ SICHERHEIT UND DATENSCHUTZ
 • Deine Daten sind verschlüsselt: Deine Kick-Zugriffstoken und die Einladungscodes des Teams werden verschlüsselt auf dem Server gespeichert, und die Verbindung zwischen Erweiterung und Server ist immer verschlüsselt (HTTPS).
 • KI-gestützte Sicherheit: Serverinfrastruktur, Datenbank und Code werden mit Unterstützung von auf Cybersicherheit spezialisierten KI-Modellen geprüft und aktualisiert; gefundene Schwachstellen werden in neuen Versionen behoben.
 • Kein unnötiger Zugriff: Die Erweiterung fügt keinen Code in besuchte Websites ein und liest deinen Browserverlauf nicht.
+• Kanalereignisse gegen Spam: Chat- und Bann-Ereignisse aus Kanälen, die einem Team hinzugefügt wurden, werden über Kicks offizielles System empfangen, um Spam und Missbrauch zu bekämpfen. Chatnachrichten werden nach 14 Tagen gelöscht; Details in der Datenschutzerklärung.
 • Konto löschen: Du kannst dein Konto und deine Daten jederzeit im Panel löschen.
 • Open Source: Magnetosphere steht unter der GPL-3.0-Lizenz. Quellcode: https://github.com/Helyosfer/magnetosphere
+
+NEU IN 0.15.4
+• Die Datenschutzerklärung wurde aktualisiert und ausführlicher gestaltet.
+• Verbesserungen der Infrastruktur, um Spam- und Bot-Angriffe in Teamkanälen besser zu erkennen.
+• Beim Löschen des Kontos werden jetzt auch Moderatorangaben aus Kanaldatensätzen entfernt.
 ```
 
 ### Français
@@ -136,8 +172,14 @@ SÉCURITÉ ET CONFIDENTIALITÉ
 • Tes données sont chiffrées : tes jetons d'accès Kick et les codes d'invitation de l'équipe sont stockés chiffrés sur le serveur, et la connexion entre l'extension et le serveur est toujours chiffrée (HTTPS).
 • Sécurité assistée par IA : l'infrastructure du serveur, la base de données et le code sont audités et mis à jour avec l'aide de modèles d'IA spécialisés en cybersécurité ; les failles trouvées sont corrigées dans les nouvelles versions.
 • Aucun accès superflu : l'extension n'injecte pas de code dans les sites que tu visites et ne lit pas ton historique de navigation.
+• Événements de chaîne contre le spam : les événements de chat et de ban des chaînes ajoutées à une équipe sont reçus via le système officiel de Kick pour lutter contre le spam et les abus. Les messages du chat sont supprimés après 14 jours ; détails dans la politique de confidentialité.
 • Suppression du compte : tu peux supprimer ton compte et tes données depuis le panneau à tout moment.
 • Open source : Magnetosphere est publié sous licence GPL-3.0. Code source : https://github.com/Helyosfer/magnetosphere
+
+NOUVEAUTÉS (0.15.4)
+• La politique de confidentialité a été mise à jour et rendue plus détaillée.
+• Améliorations de l'infrastructure pour mieux reconnaître les attaques de spam et de bots dans les chaînes de l'équipe.
+• La suppression du compte retire désormais aussi les informations du modérateur des registres des chaînes.
 ```
 
 ### Русский
@@ -150,8 +192,14 @@ SÉCURITÉ ET CONFIDENTIALITÉ
 • Данные зашифрованы: твои токены доступа Kick и коды приглашения команды хранятся на сервере в зашифрованном виде, а соединение между расширением и сервером всегда зашифровано (HTTPS).
 • Безопасность с помощью ИИ: серверная инфраструктура, база данных и код проверяются и обновляются с помощью ИИ-моделей, специализирующихся на кибербезопасности; найденные уязвимости исправляются в новых версиях.
 • Никакого лишнего доступа: расширение не внедряет код на посещаемые сайты и не читает историю браузера.
+• События каналов против спама: события чата и банов на каналах, добавленных в команду, поступают через официальную систему Kick для борьбы со спамом и злоупотреблениями. Сообщения чата удаляются через 14 дней; подробности в политике конфиденциальности.
 • Удаление аккаунта: ты можешь в любой момент удалить свой аккаунт и данные из панели.
 • Открытый исходный код: Magnetosphere распространяется по лицензии GPL-3.0. Исходный код: https://github.com/Helyosfer/magnetosphere
+
+ЧТО НОВОГО (0.15.4)
+• Политика конфиденциальности обновлена и стала подробнее.
+• Улучшения инфраструктуры для лучшего распознавания спама и атак ботов на каналах команды.
+• При удалении аккаунта теперь также удаляются данные модератора из записей каналов.
 ```
 
 ### Bahasa Indonesia
@@ -164,8 +212,14 @@ KEAMANAN DAN PRIVASI
 • Datamu terenkripsi: Token akses Kick-mu dan kode undangan tim disimpan terenkripsi di server, dan koneksi antara ekstensi dan server selalu terenkripsi (HTTPS).
 • Keamanan berbantuan AI: Infrastruktur server, database, dan kode diaudit dan diperbarui dengan bantuan model AI yang berfokus pada keamanan siber; celah yang ditemukan diperbaiki di versi baru.
 • Tanpa akses berlebih: Ekstensi tidak menyisipkan kode ke situs yang kamu kunjungi dan tidak membaca riwayat penjelajahanmu.
+• Event channel melawan spam: Event chat dan ban dari channel yang ditambahkan ke tim diterima lewat sistem resmi Kick untuk melawan spam dan penyalahgunaan. Pesan chat dihapus setelah 14 hari; detailnya ada di kebijakan privasi.
 • Hapus akun: Kamu bisa menghapus akun dan datamu dari panel kapan saja.
 • Sumber terbuka: Magnetosphere dirilis dengan lisensi GPL-3.0. Kode sumber: https://github.com/Helyosfer/magnetosphere
+
+YANG BARU (0.15.4)
+• Kebijakan privasi diperbarui dan dibuat lebih rinci.
+• Peningkatan infrastruktur untuk lebih mengenali serangan spam dan bot di channel tim.
+• Penghapusan akun kini juga menghapus data moderator dari catatan channel.
 ```
 
 ## Görseller
