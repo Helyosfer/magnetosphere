@@ -33,7 +33,7 @@ USERS = {1: "yayinci-a", 2: "yayinci-b", 3: "yayinci-c", 10: "mod-ali", 11: "mod
          30: "sahip-u", 31: "mod-u", 32: "izleyici-u", 97: "trol-iki", 98: "eski-trol",
          40: "sahip-k", 41: "yayinci-k", 42: "baska-ekip", 60: "sahip-d", 61: "mod-d", 62: "disari-d",
          63: "sahip-o", 64: "yeni-o", 65: "sahip-q", 66: "mod-q", 67: "sahip-t", 68: "sahip-r", 69: "sahip-v", 70: "sahip-w", 71: "sahip-x",
-         72: "sahip-y", 73: "mod-y", 74: "sahip-s", 75: "sahip-e", 76: "sahip-kapali",
+         72: "sahip-y", 73: "mod-y", 74: "sahip-s", 75: "sahip-e", 76: "sahip-kapali", 77: "sahip-kilit",
          90: "sahip-z", 91: "mod-z1", 92: "mod-z2", 93: "izleyici-z", 94: "cikan-z", 95: "silinen-z",
          96: "hedef-z"}
 # mod-ali yalnızca yayinci-a'da, mod-m yalnızca yayinci-c'de moderatör
@@ -1712,6 +1712,59 @@ class CrossBanTest(unittest.TestCase):
                 db.execute(sql)
             db.close()
 
+    def test_locked_database_keeps_events(self):
+        """Veritabanı kilitliyken gelen olaylar hemen kabul edilir ve kilit kalkınca eksiksiz yazılır."""
+        sahip = self.login(77)
+        _, team, _ = call(self.base, "POST", "/teams", sahip, {"name": "Kilit"})
+        app.PUBLIC_KEY.update(key=None, fetched=0)
+        app.CFG["collect_events"] = True
+        blocker = sqlite3.connect(app.CFG["db"], isolation_level=None)
+        try:
+            self.assertEqual(self.webhook("chat.message.sent", self.chat_event(77, "k-isin", "isinma"), "k-isin"), 200)
+            self.assertTrue(app.flush_events())
+            blocker.execute("BEGIN IMMEDIATE")          # başka bir yazıcı kilidi tutuyor (ör. disk takıldı)
+            total, results, slowest = 300, [], []
+
+            def send(start):
+                for i in range(start, start + 50):
+                    began = time.monotonic()
+                    results.append(self.webhook("chat.message.sent", self.chat_event(77, f"k{i}", f"mesaj {i}",
+                                                                                       sender=9000 + i % 40), f"k{i}"))
+                    slowest.append(time.monotonic() - began)
+            threads = [threading.Thread(target=send, args=(n,)) for n in range(0, total, 50)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            # Kilit sürerken bütün istekler kabul edildi ve hiçbiri veritabanını beklemedi.
+            self.assertEqual(results.count(200), total)
+            self.assertLess(max(slowest), 5)
+            self.assertFalse(app.flush_events(timeout=0.5))     # hâlâ kilitli: olaylar bellekte bekliyor
+            blocker.execute("ROLLBACK")
+            self.assertTrue(app.flush_events(timeout=60))
+            db = app.connect()
+            try:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM chat_messages WHERE message_id LIKE 'k%' "
+                                            "AND broadcaster_id = 77").fetchone()[0], total + 1)
+                self.assertEqual(db.execute("SELECT SUM(messages) FROM chat_user_channels WHERE broadcaster_id = 77")
+                                 .fetchone()[0], total + 1)
+            finally:
+                db.close()
+        finally:
+            app.CFG["collect_events"] = False
+            blocker.close()
+            call(self.base, "POST", f"/teams/{team['id']}/settings", sahip, {"collect": False})
+            db = app.connect()
+            app.prune_events(db)
+            db.close()
+
+    @staticmethod
+    def chat_event(channel, message_id, content, sender=555, when="2026-11-29T20:15:02Z"):
+        return {"message_id": message_id, "content": content, "created_at": when,
+                "broadcaster": {"user_id": channel, "username": USERS.get(channel, "x"), "channel_slug": "x"},
+                "sender": {"user_id": sender, "username": f"yazan{sender}", "is_verified": False,
+                           "identity": {"username_color": "#fff", "badges": []}}}
+
     def test_kick_events(self):
         sahip = self.login(75)
         kapali = self.login(76)
@@ -1731,6 +1784,7 @@ class CrossBanTest(unittest.TestCase):
                                             "badges": [{"text": "Abone", "type": "subscriber"}]}}}
 
         def rows(sql, *args):
+            self.assertTrue(app.flush_events())    # olaylar arka planda yazılır; önce bitmesi beklenir
             db = app.connect()
             try:
                 return [tuple(r) for r in db.execute(sql, args)]

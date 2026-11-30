@@ -9,8 +9,10 @@ import html
 import ipaddress
 import json
 import os
+import queue
 import re
 import secrets
+import signal
 import socket
 import sqlite3
 import threading
@@ -264,11 +266,15 @@ CREATE TABLE IF NOT EXISTS sample_state (
 """
 
 
-def connect():
+def connect(relaxed=False):
     db = sqlite3.connect(CFG["db"], isolation_level=None, timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA foreign_keys=ON")
+    if relaxed:
+        # WAL'da NORMAL veritabanını bozmaz; elektrik kesilirse yalnızca son birkaç kayıt geri alınabilir.
+        # Yalnızca sohbet olayları için: her mesajda diski tam eşitlemek, disk yoğunken herkesi bekletir.
+        db.execute("PRAGMA synchronous=NORMAL")
     return db
 
 
@@ -423,16 +429,25 @@ class Redirect(Exception):
         self.url = url
 
 
+SLOW_LOCK = 5      # yazma kilidi bundan uzun beklenir ya da tutulursa günlüğe yazılır (saniye)
+
+
 @contextlib.contextmanager
 def transaction(db):
     """Birden çok yazmayı tek adımda uygular; hata olursa hiçbiri kalmaz."""
+    asked = time.monotonic()
     db.execute("BEGIN IMMEDIATE")
+    began = time.monotonic()
     try:
         yield
         db.execute("COMMIT")
     except BaseException:
         db.execute("ROLLBACK")
         raise
+    finally:
+        waited, held = began - asked, time.monotonic() - began
+        if waited > SLOW_LOCK or held > SLOW_LOCK:
+            print(f"Veritabanı yavaş: yazma kilidi {waited:.1f} sn beklendi, {held:.1f} sn tutuldu")
 
 
 # ---------------------------------------------------------------- Kick API
@@ -1668,6 +1683,10 @@ def process_next():
         return False
     db = connect()
     try:
+        # Sıra çoğu zaman boştur: önce yalnızca okunur, iş yokken yazma kilidi hiç alınmaz.
+        if not db.execute("SELECT 1 FROM queue WHERE status = 'pending' AND retry_at <= ? LIMIT 1",
+                          (int(time.time()),)).fetchone():
+            return False
         # Birden çok işçi aynı kaydı almasın diye kayıt tek adımda "working" yapılır.
         # Ekipler sırayla işlenir; bir ekibin uzun listesi diğerlerini bekletmez.
         row = db.execute(
@@ -1842,12 +1861,13 @@ def kick_user(value):
     return uid, name[:64]
 
 
-def store_chat(db, event, now):
+def store_chat(db, event, now, wanted):
+    """Bir sohbet mesajını yazar; işlemi (transaction) çağıran açar."""
     channel, sender = kick_user(event.get("broadcaster")), kick_user(event.get("sender"))
     message_id, content = event.get("message_id"), event.get("content")
     if not channel or not sender or not isinstance(message_id, str) or not isinstance(content, str):
         return
-    if channel[0] not in collect_channels(db):
+    if channel[0] not in wanted:
         return
     sent_at = parse_time(event.get("created_at")) or now
     raw = event["sender"]
@@ -1855,26 +1875,25 @@ def store_chat(db, event, now):
     badges = sorted({b["type"] for b in identity.get("badges") or []
                      if isinstance(b, dict) and isinstance(b.get("type"), str)})
     uid, name = sender
-    with transaction(db):
-        if db.execute("INSERT OR IGNORE INTO chat_messages (message_id, broadcaster_id, user_id, content, created_at) "
-                      "VALUES (?,?,?,?,?)", (message_id[:64], channel[0], uid, content[:500], sent_at)).rowcount == 0:
-            return
-        db.execute(
-            "INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
-            "VALUES (?,?,?,?,1,?,?) ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, "
-            "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
-            "messages = messages + 1, verified = excluded.verified, badges = excluded.badges",
-            (uid, name, sent_at, sent_at, int(raw.get("is_verified") is True), json.dumps(badges)))
-        db.execute(
-            "INSERT INTO chat_user_channels (user_id, broadcaster_id, first_seen, last_seen, messages) "
-            "VALUES (?,?,?,?,1) ON CONFLICT(user_id, broadcaster_id) DO UPDATE SET "
-            "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
-            "messages = messages + 1", (uid, channel[0], sent_at, sent_at))
+    if db.execute("INSERT OR IGNORE INTO chat_messages (message_id, broadcaster_id, user_id, content, created_at) "
+                  "VALUES (?,?,?,?,?)", (message_id[:64], channel[0], uid, content[:500], sent_at)).rowcount == 0:
+        return
+    db.execute(
+        "INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
+        "VALUES (?,?,?,?,1,?,?) ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, "
+        "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
+        "messages = messages + 1, verified = excluded.verified, badges = excluded.badges",
+        (uid, name, sent_at, sent_at, int(raw.get("is_verified") is True), json.dumps(badges)))
+    db.execute(
+        "INSERT INTO chat_user_channels (user_id, broadcaster_id, first_seen, last_seen, messages) "
+        "VALUES (?,?,?,?,1) ON CONFLICT(user_id, broadcaster_id) DO UPDATE SET "
+        "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
+        "messages = messages + 1", (uid, channel[0], sent_at, sent_at))
 
 
-def store_channel_ban(db, event, event_id, now):
+def store_channel_ban(db, event, event_id, now, wanted):
     channel, target = kick_user(event.get("broadcaster")), kick_user(event.get("banned_user"))
-    if not channel or not target or channel[0] not in collect_channels(db):
+    if not channel or not target or channel[0] not in wanted:
         return
     moderator = kick_user(event.get("moderator")) or (None, None)
     meta = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
@@ -1906,17 +1925,98 @@ def receive_event(headers, raw):
         return 400
     if not isinstance(event, dict):
         return 400
-    # Aynı olay iki kez gelirse ikincisi yok sayılır: mesajlar ve banlar Kick kimlikleriyle saklanır.
-    db = connect()
-    try:
-        kind = headers.get("Kick-Event-Type")
-        if kind == "chat.message.sent":
-            store_chat(db, event, now)
-        elif kind == "moderation.banned":
-            store_channel_ban(db, event, message_id, now)
+    kind = headers.get("Kick-Event-Type")
+    if kind not in EVENTS:
         return 200
-    finally:
-        db.close()
+    # Olay belleğe alınır ve Kick'e hemen yanıt verilir; veritabanı meşgulse bile istek beklemez.
+    # Bellek dolduysa 503 dönülür, Kick olayı sonra yeniden gönderir.
+    start_event_writer()
+    try:
+        EVENT_BUFFER.put_nowait((kind, event, message_id, now))
+    except queue.Full:
+        return 503
+    return 200
+
+
+EVENT_BUFFER = queue.Queue(maxsize=50_000)   # yazılmayı bekleyen olaylar (yaklaşık 50-100 MB üst sınır)
+EVENT_BATCH = 200                            # tek işlemde (transaction) yazılan en fazla olay
+WRITER_LOCK = threading.Lock()
+WRITER = {"thread": None}
+
+
+def start_event_writer():
+    """Olay yazıcısını bir kez başlatır."""
+    if WRITER["thread"] is None:
+        with WRITER_LOCK:
+            if WRITER["thread"] is None:
+                WRITER["thread"] = threading.Thread(target=event_writer, daemon=True)
+                WRITER["thread"].start()
+
+
+def write_events(db, batch):
+    """Bir grup olayı tek işlemde yazar. Aynı olay iki kez gelirse ikincisi yok sayılır:
+    mesajlar ve banlar Kick kimlikleriyle saklanır."""
+    with transaction(db):
+        wanted = collect_channels(db)
+        for kind, event, message_id, now in batch:
+            if kind == "chat.message.sent":
+                store_chat(db, event, now, wanted)
+            else:
+                store_channel_ban(db, event, message_id, now, wanted)
+
+
+def event_writer():
+    """Bellekteki olayları sırayla, gruplar halinde veritabanına yazan tek iş parçacığı.
+
+    Veritabanı kilitliyse grup bellekte kalır ve yazılana kadar yeniden denenir; olay kaybolmaz.
+    Bozuk bir olay grubun tamamını düşürmesin diye hata veren grup tek tek yazılır.
+    """
+    db = None
+    while True:
+        batch = [EVENT_BUFFER.get()]
+        while len(batch) < EVENT_BATCH:
+            try:
+                batch.append(EVENT_BUFFER.get_nowait())
+            except queue.Empty:
+                break
+        wait = 1
+        while True:
+            try:
+                db = db or connect(relaxed=True)
+                try:
+                    write_events(db, batch)
+                except sqlite3.OperationalError:
+                    raise
+                except Exception:
+                    for item in batch:      # bir olay bozuksa yalnızca o atlanır
+                        try:
+                            write_events(db, [item])
+                        except sqlite3.OperationalError:
+                            raise
+                        except Exception:
+                            print(f"Kick olayı yazılamadı, atlandı:\n{traceback.format_exc()}")
+                break
+            except sqlite3.OperationalError as e:
+                print(f"Kick olayları yazılamadı ({e}); {len(batch)} olay bellekte, {wait} sn sonra yeniden denenecek "
+                      f"(bekleyen: {EVENT_BUFFER.qsize()})")
+                with contextlib.suppress(Exception):
+                    db and db.close()
+                db = None
+                time.sleep(wait)
+                wait = min(wait * 2, 30)
+        if EVENT_BUFFER.empty() and db:     # boştayken bağlantı açık tutulmaz
+            db.close()
+            db = None
+        for _ in batch:
+            EVENT_BUFFER.task_done()
+
+
+def flush_events(timeout=20):
+    """Bellekteki olaylar yazılana kadar bekler (kapanışta ve testlerde); hepsi yazıldıysa True."""
+    deadline = time.monotonic() + timeout
+    while EVENT_BUFFER.unfinished_tasks and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return not EVENT_BUFFER.unfinished_tasks
 
 
 def app_token():
@@ -2449,7 +2549,16 @@ def main():
         print(f"Kick olayları toplanıyor; webhook adresi: {CFG['public_url']}/kick/webhook")
     server = Server((CFG["host"], CFG["port"]), Handler)
     print(f"Dinleniyor: http://{CFG['host']}:{CFG['port']}  (callback: {CFG['public_url']}/auth/callback)")
-    server.serve_forever()
+
+    def stop(signum, frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        server.serve_forever()
+    finally:
+        # Yeniden başlatmada bellekte bekleyen Kick olayları kaybolmasın.
+        if EVENT_BUFFER.unfinished_tasks and not flush_events():
+            print(f"Kapanırken {EVENT_BUFFER.unfinished_tasks} Kick olayı yazılamadı")
 
 
 if __name__ == "__main__":
