@@ -1662,6 +1662,56 @@ class CrossBanTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code
 
+    def test_anonymize_events(self):
+        # Metin temizliği: bağlantı, e-posta, bahsetme, telefon, bilinen ad ve kanal adı çıkar; emote kimliği atılır.
+        self.assertEqual(
+            app.scrub("salvobet @ali77 www.salvo.bet a@b.com 0532 123 45 67 SpamBot99 yayinci-a [emote:41:Sadge]",
+                      {"spambot99"}, {"yayinci-a"}),
+            "salvobet @kullanici <link> <eposta> <numara> <kullanici> <kanal> [emote:Sadge]")
+        self.assertEqual(app.ban_kind("Auto Ban: First 10 Messages / High-Risk Bot Ad"), "spam")
+        self.assertEqual(app.ban_kind(""), "gerekcesiz")
+        self.assertEqual(app.ban_kind("Cross-Ban. Automated by Mo'Kick."), "capraz_ban")
+
+        t = 1_900_000_000
+        db = app.connect()
+        try:
+            db.execute("DELETE FROM chat_samples")
+            db.execute("DELETE FROM sample_state")
+            users = [(30_000_123, "SpamBot99", "[]"), (41_000_001, "normalci", '["subscriber"]'),
+                     (41_000_002, "kanalbotu", '["bot"]')]
+            for uid, name, badges in users:
+                db.execute("INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
+                           "VALUES (?,?,?,?,1,0,?)", (uid, name, t, t, badges))
+            msgs = [("a1", 30_000_123, "salvobet 5000 TL bonus googleden aratın 0532 123 45 67", t),
+                    ("a2", 41_000_001, "selam SpamBot99 hoş geldin", t + 10),
+                    ("a3", 41_000_001, "[emote:1:KEKW] [emote:2:KEKW]", t + 20),    # yalnız emote: alınmaz
+                    ("a4", 41_000_002, "!komutlar", t + 30),                         # bot rozetli: alınmaz
+                    ("a5", 41_000_001, "henüz iki gün geçmedi", t + 3 * 86400)]      # erken: sonraki tura kalır
+            for mid, uid, text, at in msgs:
+                db.execute("INSERT INTO chat_messages (message_id, broadcaster_id, user_id, content, created_at) "
+                           "VALUES (?,?,?,?,?)", (mid, 999, uid, text, at))
+            db.execute("INSERT INTO channel_bans (event_id, broadcaster_id, user_id, username, moderator_id, "
+                       "moderator_name, reason, created_at) VALUES ('ab1', 999, 30000123, 'SpamBot99', 1, 'mod', "
+                       "'Auto Ban: High-Risk Bot Ad', ?)", (t + 60,))
+
+            self.assertEqual(app.anonymize_events(db, now=t + 4 * 86400), 2)
+            self.assertEqual(app.anonymize_events(db, now=t + 4 * 86400), 0)   # her mesaj bir kez işlenir
+            rows = [tuple(r) for r in db.execute(
+                "SELECT text, nth, minutes_seen, badges, id_bucket, banned, ban_kind FROM chat_samples ORDER BY id")]
+            self.assertEqual(rows, [
+                ("salvobet 5000 TL bonus googleden aratın <numara>", 1, 0, "[]", 3, 1, "spam"),
+                ("selam <kullanici> hoş geldin", 1, 0, '["subscriber"]', 4, 0, None)])
+            # Örnek tablosunda kişiyi ya da kanalı gösteren sütun yok.
+            columns = {c[1] for c in db.execute("PRAGMA table_info(chat_samples)")}
+            self.assertFalse(columns & {"user_id", "username", "broadcaster_id", "message_id", "created_at"})
+            self.assertEqual(app.anonymize_events(db, now=t + 6 * 86400), 1)   # iki gün dolan mesaj da alınır
+        finally:
+            for sql in ("DELETE FROM chat_samples", "DELETE FROM sample_state", "DELETE FROM channel_bans WHERE event_id = 'ab1'",
+                        "DELETE FROM chat_messages WHERE broadcaster_id = 999",
+                        "DELETE FROM chat_users WHERE user_id IN (30000123, 41000001, 41000002)"):
+                db.execute(sql)
+            db.close()
+
     def test_kick_events(self):
         sahip = self.login(75)
         kapali = self.login(76)

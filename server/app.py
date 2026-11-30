@@ -242,6 +242,25 @@ CREATE TABLE IF NOT EXISTS channel_bans (
 );
 CREATE INDEX IF NOT EXISTS channel_bans_user ON channel_bans (user_id);
 CREATE INDEX IF NOT EXISTS channel_bans_channel ON channel_bans (broadcaster_id);
+-- Anonimleştirilmiş mesaj örnekleri: kişi kimliği, kullanıcı adı, kanal ve tam zaman yok; mesaj
+-- metninden adlar, bahsetmeler, bağlantılar ve numaralar çıkarılmıştır. Süresiz tutulur (bkz. anonymize_events).
+CREATE TABLE IF NOT EXISTS chat_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,               -- YYYY-AA-GG (UTC)
+    hour INTEGER NOT NULL,           -- 0-23 (UTC)
+    text TEXT NOT NULL,
+    nth INTEGER NOT NULL,            -- yazanın o kanaldaki kaçıncı mesajı (en çok 50)
+    minutes_seen INTEGER NOT NULL,   -- yazanın kanallarımızda ilk görülmesinden bu yana dakika (en çok 7 gün)
+    badges TEXT NOT NULL,            -- JSON: rozet türleri
+    verified INTEGER NOT NULL,
+    id_bucket INTEGER NOT NULL,      -- Kick kimliğinin 10 milyonluk dilimi (hesap yaşının kaba göstergesi)
+    banned INTEGER NOT NULL,         -- 1: yazan, mesajdan sonraki 48 saat içinde bir ekip kanalında banlandı
+    ban_kind TEXT                    -- ban gerekçesinin türü (bkz. ban_kind); gerekçe metni tutulmaz
+);
+CREATE TABLE IF NOT EXISTS sample_state (
+    key TEXT PRIMARY KEY,
+    value INTEGER NOT NULL
+);
 """
 
 
@@ -1957,11 +1976,101 @@ def prune_events(db, now=None):
         db.execute("DELETE FROM chat_users WHERE user_id NOT IN (SELECT user_id FROM chat_user_channels)")
 
 
+SAMPLE_DELAY = 2 * 86400       # mesaj, bandan haberdar olmak için bu kadar bekledikten sonra örneğe alınır
+BAN_WINDOW = 2 * 86400         # mesajdan sonra bu süre içinde gelen ban, örneği "banlandı" diye işaretler
+LINK_RE = re.compile(r"(https?://|www\.)\S+|\b[\w-]+(\.[\w-]+)*\.(com|net|org|tv|gg|io|me|xyz|bet|tr|co|app|link|live)\b\S*",
+                     re.I)
+MAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+MENTION_RE = re.compile(r"@[\w.]+")
+NUMBER_RE = re.compile(r"\+?\d[\d\s().-]{6,}\d")
+EMOTE_RE = re.compile(r"\[emote:\d+:([^\]]*)\]")
+WORD_RE = re.compile(r"[\w.-]+")    # Kick kullanıcı ve kanal adları tire ve alt çizgi içerebilir
+
+
+def ban_kind(reason):
+    """Ban gerekçesinin türü; gerekçe metni ad içerebileceği için örneğe yalnızca tür yazılır."""
+    r = (reason or "").lower()
+    if not r or r == "no reason provided":
+        return "gerekcesiz"
+    if any(k in r for k in ("bot ad", "spam", "bet", "reklam")):
+        return "spam"
+    if "cross-ban" in r or "crossban" in r:
+        return "capraz_ban"
+    if "dangerous" in r:
+        return "tehlikeli_kullanici"
+    if any(k in r for k in ("küfür", "kufur", "hakaret", "taciz", "insult")):
+        return "kufur_hakaret"
+    return "diger"
+
+
+def scrub(text, names, channels):
+    """Mesaj metninden kişiyi ya da kanalı gösterebilecek parçaları çıkarır."""
+    text = EMOTE_RE.sub(lambda m: f"[emote:{m.group(1)}]", text)
+    text = MAIL_RE.sub("<eposta>", text)
+    text = LINK_RE.sub("<link>", text)
+    text = MENTION_RE.sub("@kullanici", text)
+    text = NUMBER_RE.sub("<numara>", text)
+
+    def word(m):
+        if m.start() and m.string[m.start() - 1] == "<":   # <link>, <numara> gibi yer tutucular olduğu gibi kalır
+            return m.group(0)
+        w = m.group(0).strip(".-").lower()
+        if len(w) >= 3 and w in channels:
+            return "<kanal>"
+        if len(w) >= 3 and w in names:
+            return "<kullanici>"
+        return m.group(0)
+    return WORD_RE.sub(word, text)[:500]
+
+
+def anonymize_events(db, now=None):
+    """Silinmeden önce mesajlardan anonim örnekler çıkarır; her mesaj bir kez işlenir.
+
+    Örnekte kişi kimliği, kullanıcı adı, kanal ve tam zaman bulunmaz; yalnızca temizlenmiş metin,
+    kaba özellikler ve "sonradan banlandı mı" etiketi kalır. Bot rozetli hesaplar ve yalnızca
+    emote'tan oluşan mesajlar alınmaz.
+    """
+    now = int(now or time.time())
+    row = db.execute("SELECT value FROM sample_state WHERE key = 'done_until'").fetchone()
+    start, cutoff = (row[0] if row else 0), now - SAMPLE_DELAY
+    if cutoff <= start:
+        return 0
+    names = {r[0].lower() for r in db.execute("SELECT username FROM chat_users")}
+    names |= {r[0].lower() for r in db.execute("SELECT username FROM channel_bans")}
+    channels = {r[0].lower() for r in db.execute("SELECT slug FROM channels")}
+    rows = db.execute(
+        "SELECT m.*, u.first_seen, u.badges, u.verified FROM chat_messages m JOIN chat_users u USING (user_id) "
+        "WHERE m.created_at > ? AND m.created_at <= ? ORDER BY m.created_at", (start, cutoff)).fetchall()
+    added = 0
+    with transaction(db):
+        for m in rows:
+            badges = json.loads(m["badges"])
+            if "bot" in badges or not EMOTE_RE.sub("", m["content"]).strip():
+                continue
+            nth = db.execute("SELECT COUNT(*) FROM chat_messages WHERE user_id = ? AND broadcaster_id = ? "
+                             "AND created_at <= ?", (m["user_id"], m["broadcaster_id"], m["created_at"])).fetchone()[0]
+            ban = db.execute("SELECT reason FROM channel_bans WHERE user_id = ? AND created_at >= ? AND created_at <= ? "
+                             "ORDER BY created_at LIMIT 1",
+                             (m["user_id"], m["created_at"], m["created_at"] + BAN_WINDOW)).fetchone()
+            stamp = time.gmtime(m["created_at"])
+            db.execute(
+                "INSERT INTO chat_samples (day, hour, text, nth, minutes_seen, badges, verified, id_bucket, banned, ban_kind) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (time.strftime("%Y-%m-%d", stamp), stamp.tm_hour, scrub(m["content"], names, channels), min(nth, 50),
+                 max(0, min((m["created_at"] - m["first_seen"]) // 60, 7 * 1440)), json.dumps(badges),
+                 m["verified"], m["user_id"] // 10_000_000, int(ban is not None), ban_kind(ban[0]) if ban else None))
+            added += 1
+        db.execute("INSERT INTO sample_state (key, value) VALUES ('done_until', ?) "
+                   "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (cutoff,))
+    return added
+
+
 def event_worker():
     while True:
         db = connect()
         try:
             sync_subscriptions(db)
+            anonymize_events(db)   # 14 günlük silmeden önce: mesajlar 2 gün sonra anonim örneğe alınır
             prune_events(db)
         except Exception as e:  # işçi hiçbir koşulda durmamalı
             print(f"Olay işçisi hatası: {e!r}")

@@ -40,7 +40,7 @@
       <li>Veri işleme faaliyetleri, hizmetin sunulması ve geliştirilmesi için gerekli olan kapsamla sınırlıdır.</li>
       <li>Kişisel veriler satışa konu edilmez ve reklam ya da pazarlama amacıyla kullanılmaz.</li>
       <li>Kick hesap parolalarına erişilmez; elektronik posta adresleri ve tarama geçmişleri muhafaza edilmez.</li>
-      <li>Ekiplere dahil edilen kanallardaki sohbet ve moderasyon olayları, Kick'in resmî altyapısı aracılığıyla alınarak spam ve kötüye kullanımla mücadele amacıyla işlenir. Sohbet mesajları 14 gün sonra otomatik olarak silinir.</li>
+      <li>Ekiplere dahil edilen kanallardaki sohbet ve moderasyon olayları, Kick'in resmî altyapısı aracılığıyla alınarak spam ve kötüye kullanımla mücadele amacıyla işlenir. Sohbet mesajları 14 gün sonra otomatik olarak silinir; hizmetin geliştirilmesi amacıyla yalnızca anonimleştirilmiş örnekleri saklanır.</li>
       <li>Kullanıcılar hesaplarını uzantı üzerinden dilediği zaman silebilir; ilgili kişiler kendilerine ilişkin veriler hakkında başvuruda bulunabilir.</li>
     </ul>
   </div>
@@ -71,7 +71,11 @@
   <h3>1.3. Moderasyon İşlemine Konu Olan Kişilere İlişkin Veriler</h3>
   <p>Magnetosphere aracılığıyla gerçekleştirilen yasaklama işlemleri kapsamında, işleme konu olan kişinin Kick kullanıcı kimliği, kullanıcı adı, işlem gerekçesi ve yasaklama süresi ilgili ekibin moderasyon kayıtlarına dahil edilmektedir. Bu kayıtlara erişim, ilgili ekibin üyeleriyle sınırlıdır. Kick platformunda uygulanan yasaklama kararları ilgili kanalın yetkisinde olup bu kararların kaldırılmasına ilişkin yetki ilgili kanala aittir.</p>
 
-  <h3>1.4. Kişisel Verilerin Toplanma Yöntemi</h3>
+  <h3>1.4. Anonimleştirilmiş Veriler</h3>
+  <p>Hizmetin geliştirilmesi amacıyla sohbet mesajları, 14 günlük muhafaza süresi dolmadan önce anonimleştirilerek ayrı bir veri setine aktarılmaktadır. Bu veri setinde kullanıcı kimliği, kullanıcı adı, kanal bilgisi ve kesin gönderim zamanı yer almamakta; mesaj metinlerinden kullanıcı ve kanal adları, kullanıcı bahsetmeleri, bağlantılar, elektronik posta adresleri ve telefon numaraları çıkarılmaktadır. Veri setinde yalnızca temizlenmiş mesaj metni, gönderim günü ve saati, rozet türleri, hesap doğrulama durumu, kaba bir hesap yaşı göstergesi ve mesajı yazan hesabın yasaklanıp yasaklanmadığına ilişkin bilgi bulunmaktadır. Bot olarak işaretlenmiş hesapların mesajları ve yalnızca ifade simgelerinden (emote) oluşan mesajlar bu veri setine alınmamaktadır.</p>
+  <p>Anonimleştirilmiş veriler belirli bir kişiyle ilişkilendirilemeyecek nitelikte olduğundan süresiz olarak saklanabilmektedir. Bir kaydın buna rağmen bir kişiyle ilişkilendirilebildiğinin tespit edilmesi hâlinde ilgili kayıt silinmektedir. Ekip kapsamından çıkarılan kanallardan, çıkarılma anına kadar anonimleştirilmemiş mesajlar bu veri setine aktarılmamaktadır.</p>
+
+  <h3>1.5. Kişisel Verilerin Toplanma Yöntemi</h3>
   <p>Kişisel veriler; Kick ile kimlik doğrulama sırasında Kick'in resmî uygulama programlama arayüzü (API) aracılığıyla, hizmetin kullanımı sırasında tarayıcı uzantısı aracılığıyla ve ekip kanallarındaki olaylar bakımından Kick'in resmî webhook altyapısı aracılığıyla, elektronik ortamda ve otomatik yollarla toplanmaktadır.</p>
 
   <h2>2. Kişisel Verilerin İşlenme Amaçları ve Hukuki Sebepleri</h2>
@@ -123,6 +127,7 @@
   <table>
     <tr><th>Veri kategorisi</th><th>Muhafaza süresi</th></tr>
     <tr><td>Sohbet mesajları</td><td>14 gün</td></tr>
+    <tr><td>Anonimleştirilmiş mesaj örnekleri</td><td>Süresiz (belirli bir kişiyle ilişkilendirilemez)</td></tr>
     <tr><td>Sohbet katılımcılarına ilişkin özet kayıtlar</td><td>İlgili kanal veri toplamaya açık bir ekipte bulunduğu sürece</td></tr>
     <tr><td>Kanal bazlı moderasyon olayları</td><td>İlgili kanal veri toplamaya açık bir ekipte bulunduğu sürece</td></tr>
     <tr><td>Hesap ve ekip bilgileri</td><td>İlgili hesap veya ekip silinene kadar</td></tr>
@@ -157,7 +162,7 @@
   <p>İşbu politikada yapılan değişiklikler, metnin ve son güncelleme tarihinin değiştirilmesi suretiyle yayımlanır. Veri işleme faaliyetlerinin kapsamını veya ilgili kişilerin haklarını önemli ölçüde etkileyen değişiklikler ayrıca tarayıcı uzantısının mağaza sayfası ve uzantı arayüzü üzerinden duyurulur.</p>
   <h3>Değişiklik Geçmişi</h3>
   <ul class="muted">
-    <li>30 Kasım 2026: Ekip kanallarında işlenen sohbet ve moderasyon olaylarına, toplama yöntemine, hukuki sebeplere, ilgili kişi haklarına ve yurt dışında bulunan hizmet sağlayıcılara (Cloudflare, Google, Anthropic) ilişkin açıklamalar eklenmiş; metin yeniden düzenlenmiştir.</li>
+    <li>30 Kasım 2026: Ekip kanallarında işlenen sohbet ve moderasyon olaylarına, toplama yöntemine, hukuki sebeplere, ilgili kişi haklarına, anonimleştirilmiş veri setine ve yurt dışında bulunan hizmet sağlayıcılara (Cloudflare, Google, Anthropic) ilişkin açıklamalar eklenmiş; metin yeniden düzenlenmiştir.</li>
   </ul>
 
   <h2>10. Veri Sorumlusu ve İletişim</h2>
@@ -181,7 +186,7 @@
         <li>Processing is limited to what is necessary to provide and develop the service.</li>
         <li>Personal data is not sold and is not used for advertising or marketing.</li>
         <li>Kick account passwords are never accessed; email addresses and browsing history are not retained.</li>
-        <li>Chat and moderation events from channels included in teams are received through Kick's official infrastructure and processed to combat spam and abuse. Chat messages are deleted automatically after 14 days.</li>
+        <li>Chat and moderation events from channels included in teams are received through Kick's official infrastructure and processed to combat spam and abuse. Chat messages are deleted automatically after 14 days; only anonymised samples are kept to develop the service.</li>
         <li>Users may delete their accounts through the extension at any time; data subjects may submit requests concerning data relating to them.</li>
       </ul>
     </div>
@@ -212,7 +217,11 @@
     <h3>1.3. Data Relating to Persons Subject to Moderation</h3>
     <p>Where a ban is issued through Magnetosphere, the Kick user ID, username, reason and duration relating to the person concerned are recorded in the relevant team's moderation records. Access to these records is limited to members of that team. Bans applied on the Kick platform fall within the authority of the relevant channel, which alone may lift them.</p>
 
-    <h3>1.4. Method of Collection</h3>
+    <h3>1.4. Anonymised Data</h3>
+    <p>To develop the service, chat messages are anonymised and transferred to a separate dataset before their 14-day retention period ends. This dataset contains no user ID, username, channel or exact time of sending; usernames and channel names, user mentions, links, email addresses and phone numbers are removed from message text. The dataset contains only the cleaned message text, the day and hour of sending, badge types, account verification status, a coarse indicator of account age, and whether the account that wrote the message was banned. Messages from accounts marked as bots and messages consisting only of emotes are not included.</p>
+    <p>As anonymised data cannot be linked to an identifiable person, it may be retained indefinitely. If a record is nevertheless found to be linkable to a person, it is deleted. Messages from channels removed from teams that had not been anonymised by the time of removal are not added to this dataset.</p>
+
+    <h3>1.5. Method of Collection</h3>
     <p>Personal data is collected electronically and by automated means: through Kick's official application programming interface (API) during authentication, through the browser extension during use of the service, and through Kick's official webhook infrastructure for events in team channels.</p>
 
     <h2>2. Purposes and Legal Grounds for Processing</h2>
@@ -264,6 +273,7 @@
     <table>
       <tr><th>Data category</th><th>Retention period</th></tr>
       <tr><td>Chat messages</td><td>14 days</td></tr>
+      <tr><td>Anonymised message samples</td><td>Indefinitely (cannot be linked to an identifiable person)</td></tr>
       <tr><td>Chat participant summary records</td><td>For as long as the channel is in a team with collection enabled</td></tr>
       <tr><td>Channel moderation events</td><td>For as long as the channel is in a team with collection enabled</td></tr>
       <tr><td>Account and team data</td><td>Until the account or team is deleted</td></tr>
@@ -298,7 +308,7 @@
     <p>Changes to this Policy are published by updating the text and the last updated date. Changes that materially affect the scope of processing or the rights of data subjects are also announced on the extension's store page and in the extension interface.</p>
     <h3>Revision History</h3>
     <ul class="muted">
-      <li>30 November 2026: information was added on chat and moderation events in team channels, the method of collection, legal grounds, data subject rights and service providers located outside Türkiye (Cloudflare, Google, Anthropic); the text was restructured.</li>
+      <li>30 November 2026: information was added on chat and moderation events in team channels, the method of collection, legal grounds, data subject rights, the anonymised dataset and service providers located outside Türkiye (Cloudflare, Google, Anthropic); the text was restructured.</li>
     </ul>
 
     <h2>10. Data Controller and Contact</h2>
