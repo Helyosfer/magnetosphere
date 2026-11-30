@@ -1742,6 +1742,9 @@ class CrossBanTest(unittest.TestCase):
             self.assertEqual(self.webhook("moderation.banned", ban, "b1"), 200)
             self.assertEqual(rows("SELECT broadcaster_id, user_id, moderator_name, reason, expires_at FROM channel_bans"),
                              [(75, 555, "sahip-e", "spam", None)])
+            # Banlayan moderatör hesabını silerse ban kanalın geçmişinde kalır, kimliği ve adı silinir.
+            run(lambda db: app.forget_chatter(db, 75))
+            self.assertEqual(rows("SELECT user_id, moderator_id, moderator_name FROM channel_bans"), [(555, None, None)])
 
             # Süresi dolan mesaj silinir, kullanıcı özeti kalır.
             run(lambda db: app.prune_events(db, now=first + app.CFG["chat_retention_days"] * 86400 + 30))

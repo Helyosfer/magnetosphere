@@ -53,6 +53,13 @@
     <button type="button" id="message-close" class="close" aria-label="Kapat" data-i18n-aria="close">×</button>
   </div>
 
+  <!-- Politika güncellenince bir kez görünür; kapatılınca ya da "Oku"ya basılınca bir daha çıkmaz. -->
+  <div id="policy-note" class="policy-note" hidden>
+    <span data-i18n="policyUpdated">Gizlilik politikamız güncellendi.</span>
+    <a id="policy-read" href="https://magnetosphere.helyosfer.me/privacy" target="_blank" rel="noopener" data-i18n="policyRead">Oku</a>
+    <button type="button" id="policy-close" class="close" aria-label="Kapat" data-i18n-aria="close">×</button>
+  </div>
+
   <section id="login-view" class="hero" hidden>
     <svg class="logo big"><use href="#logo"/></svg>
     <h1 data-i18n="heroTitle">Tüm kanalların için tek ban listesi</h1>

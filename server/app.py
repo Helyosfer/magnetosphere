@@ -70,7 +70,7 @@ CFG = {
     "chat_retention_days": int(os.environ.get("CHAT_RETENTION_DAYS", "14")),
 }
 
-VERSION = "0.15.3"
+VERSION = "0.15.4"
 SCOPES = "user:read channel:read moderation:ban"
 # Chrome'un getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
 REDIRECT_RE = re.compile(r"https://([a-p]{32})\.chromiumapp\.org/[A-Za-z0-9._~/-]*")
@@ -378,6 +378,9 @@ def forget_chatter(db, user_id):
     """Kick olaylarından bu kullanıcı hakkında tutulan her şeyi siler."""
     for table in ("chat_messages", "chat_user_channels", "chat_users", "channel_bans"):
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+    # Banı bu kişi atmışsa kayıt kanalın geçmişi olarak kalır, ama banlayanın kimliği ve adı silinir.
+    db.execute("UPDATE channel_bans SET moderator_id = NULL, moderator_name = NULL WHERE moderator_id = ?",
+               (user_id,))
 
 
 class ApiError(Exception):

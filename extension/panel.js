@@ -1434,10 +1434,26 @@ $("lang-select").onchange = async () => {
   location.reload();
 };
 
+// Gizlilik politikası güncellendiyse panelin üstünde bir kez kısa bir not çıkar.
+async function showPolicyNote() {
+  const { policySeen } = await chrome.storage.local.get("policySeen");
+  if (policySeen === POLICY_VERSION) return;
+  const note = $("policy-note");
+  const done = () => {
+    note.hidden = true;
+    chrome.storage.local.set({ policySeen: POLICY_VERSION });
+  };
+  $("policy-read").href = POLICY_URL;
+  $("policy-read").onclick = done;
+  $("policy-close").onclick = done;
+  note.hidden = false;
+}
+
 (async () => {
   await loadLang();
   applyI18n();
   renderSettings();
+  showPolicyNote();
   const stored = await chrome.storage.local.get(["server", "token", "teamId"]);
   state.server = stored.server || DEFAULT_SERVER;
   state.token = stored.token || null;
