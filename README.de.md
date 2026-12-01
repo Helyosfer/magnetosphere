@@ -417,11 +417,9 @@ er ist kein unabhängiger Beweis von außen, aber was gemessen wird, ist in dies
 - Wer per Einladungscode beitritt, wird standardmäßig Moderator und kann in den Kanälen des Teams bannen; teile den Code
   nur mit Leuten, denen du vertraust, oder lass Beitretende als Zuschauer starten.
 - Das Anfragelimit gilt pro Konto und liegt im Arbeitsspeicher; setze für Anfragen ohne Sitzung zusätzlich ein Limit im Reverse Proxy.
-- Erfolgen eine Besitzübertragung und das Verlassen des Teams durch das übernehmende Mitglied genau gleichzeitig, kann das Team ohne Besitzer bleiben.
-  Erfolgen das Löschen eines Kontos und der Beitritt eines neuen Mitglieds zum Team gleichzeitig, kann das Team ohne Warnung gelöscht werden.
-  Beides erfordert ein sehr enges Zeitfenster; eine Behebung ist geplant.
-- Ist `TOKEN_ENCRYPTION_KEY` leer, gibt der Server nur eine Warnung aus und speichert die Tokens im Klartext. Setze den Schlüssel auf einem öffentlich
-  zugänglichen Server unbedingt.
+- Ist `TOKEN_ENCRYPTION_KEY` leer, gibt ein lokaler Testserver nur eine Warnung aus und speichert die Tokens im Klartext.
+  Ist `PUBLIC_URL` keine localhost-Adresse, startet der Server ohne Schlüssel nicht; mit
+  `ALLOW_PLAINTEXT_TOKENS=1` läuft er bewusst unverschlüsselt.
 
 ### Unabhängiges Audit (Oktober 2026)
 

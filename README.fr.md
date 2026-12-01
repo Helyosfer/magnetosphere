@@ -415,11 +415,9 @@ ce n'est pas une preuve indépendante de l'extérieur, mais ce qui est mesuré e
 - Une personne qui rejoint avec un code d'invitation est modératrice par défaut et peut poser des bans sur les chaînes de l'équipe ; ne partage le code
   qu'avec des personnes de confiance, ou fais commencer les nouveaux comme spectateurs.
 - La limite de requêtes est par compte et conservée en mémoire ; mets en plus une limite dans le reverse proxy contre les requêtes sans session.
-- Si un transfert de propriété et le départ du membre qui devait le reprendre ont lieu exactement au même moment, l'équipe peut se retrouver sans propriétaire.
-  Si une suppression de compte et l'arrivée d'un nouveau membre dans l'équipe ont lieu en même temps, l'équipe peut être supprimée sans avertissement.
-  Les deux cas exigent une fenêtre de temps très étroite ; une correction est prévue.
-- Si `TOKEN_ENCRYPTION_KEY` est vide, le serveur se contente d'afficher un avertissement et stocke les tokens en clair. Sur un serveur ouvert
-  au public, définis impérativement la clé.
+- Si `TOKEN_ENCRYPTION_KEY` est vide, un serveur de test local affiche seulement un avertissement et stocke les tokens en clair.
+  Si `PUBLIC_URL` n'est pas une adresse localhost, le serveur refuse de démarrer sans la clé ; avec
+  `ALLOW_PLAINTEXT_TOKENS=1`, il tourne volontairement sans chiffrement.
 
 ### Audit indépendant (octobre 2026)
 

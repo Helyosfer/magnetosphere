@@ -31,6 +31,7 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .3 1.800l.1.1a2 2 0 1 1-2.800 2.800l-.1-.1a1.700 1.700 0 0 0-1.800-.3 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.1a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.3l-.1.1a2 2 0 1 1-2.800-2.800l.1-.1a1.700 1.700 0 0 0 .3-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.1a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.3-1.800l-.1-.1a2 2 0 1 1 2.800-2.800l.1.1a1.700 1.700 0 0 0 1.800.3H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.1a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.3l.1-.1a2 2 0 1 1 2.800 2.800l-.1.1a1.700 1.700 0 0 0-.3 1.800V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"/></symbol>
       <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c2.300 2.400 3.500 5.200 3.500 8.500s-1.200 6.100-3.500 8.500c-2.300-2.400-3.500-5.200-3.500-8.500S9.700 5.900 12 3.500z"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21a2 2 0 0 0 4 0"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.700h.01"/></symbol>
     </defs>
   </svg>
@@ -41,9 +42,10 @@
     <div class="top-end">
       <div id="user" class="user" hidden>
         <span id="avatar" class="avatar"></span>
-        <span id="who"></span>
-        <button id="logout" class="ghost small" title="Çıkış yap" data-i18n="logout" data-i18n-title="logoutTitle">Çıkış</button>
+        <span id="who" dir="auto"></span>
       </div>
+      <!-- Bildirimler: duyurular ve sürüm notları. Okunmamış bir şey varsa üstünde nokta yanar. -->
+      <button type="button" id="inbox-toggle" class="ghost small icon-button bell" title="Bildirimler" aria-label="Bildirimler" aria-expanded="false" data-i18n-title="notifications" data-i18n-aria="notifications"><svg class="icon"><use href="#i-bell"/></svg><span id="inbox-dot" class="pip" hidden></span></button>
       <button type="button" id="settings-toggle" class="ghost small icon-button" title="Ayarlar" aria-label="Ayarlar" aria-expanded="false" data-i18n-title="settings" data-i18n-aria="settings"><svg class="icon"><use href="#i-settings"/></svg></button>
     </div>
   </header>
@@ -58,6 +60,14 @@
     <span data-i18n="policyUpdated">Gizlilik politikamız güncellendi.</span>
     <a id="policy-read" href="https://magnetosphere.helyosfer.me/privacy" target="_blank" rel="noopener" data-i18n="policyRead">Oku</a>
     <button type="button" id="policy-close" class="close" aria-label="Kapat" data-i18n-aria="close">×</button>
+  </div>
+
+  <!-- Yalnızca kritik duyuru panelin üstünde çıkar; kapatılınca bir daha gösterilmez (Duyurular sekmesinde kalır). -->
+  <div id="announce" class="announce" role="status" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+    <span id="announce-text" dir="auto"></span>
+    <a id="announce-link" target="_blank" rel="noopener" hidden data-i18n="details">Ayrıntı</a>
+    <button type="button" id="announce-close" class="close" aria-label="Kapat" data-i18n-aria="close">×</button>
   </div>
 
   <section id="login-view" class="hero" hidden>
@@ -96,10 +106,24 @@
     </div>
     <div id="account-card" class="card" hidden>
       <h3 data-i18n="account"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Hesap</h3>
+      <div class="row account-row">
+        <span id="account-who" class="grow" dir="auto"></span>
+        <button type="button" id="logout" class="ghost small" data-i18n="logoutTitle">Çıkış yap</button>
+      </div>
       <p class="muted small" data-i18n="accountDeleteNote">Oturumların, üyeliklerin ve tek üyesi olduğun ekipler kalıcı olarak silinir. Kick'teki banlar yerinde kalır.</p>
       <button type="button" id="account-delete" class="danger-ghost" data-i18n="accountDelete">Hesabımı sil</button>
     </div>
     <button type="button" id="settings-close" class="ghost wide" data-i18n="back">Geri dön</button>
+  </section>
+  <!-- Bildirimler: başlıktaki zille açılır. Duyurular sunucudan, sürüm notları uzantının içinden (notes.js) gelir. -->
+  <section id="inbox-view" class="stack" hidden>
+    <h2 class="view-title" data-i18n="notifications">Bildirimler</h2>
+    <div id="inbox-tabs" class="segmented" role="radiogroup" aria-label="Bildirimler" data-i18n-aria="notifications">
+      <label><input type="radio" name="inbox-tab" value="announcements"><span data-i18n="tabAnnouncements">Duyurular<i id="announce-dot" class="pip inline" hidden></i></span></label>
+      <label><input type="radio" name="inbox-tab" value="news"><span data-i18n="tabNews">Yenilikler<i id="news-dot" class="pip inline" hidden></i></span></label>
+    </div>
+    <div id="inbox-list" class="stack"></div>
+    <button type="button" id="inbox-close" class="ghost wide" data-i18n="back">Geri dön</button>
   </section>
 
   <section id="app-view" hidden>
@@ -198,7 +222,7 @@
 
         <div id="reason-field" class="field">
           <label class="label" for="reason" data-i18n="reason">Sebep</label>
-          <input id="reason" name="reason" maxlength="100" placeholder="İsteğe bağlı; ortak listede görünür" data-i18n-placeholder="reasonPlaceholder">
+          <input id="reason" name="reason" maxlength="100" placeholder="İsteğe bağlı; ortak listede görünür, kişisel bilgi yazma" data-i18n-placeholder="reasonPlaceholder">
           <div id="reason-presets" class="presets">
             <button type="button" data-i18n="presetSpam">Spam botu</button>
             <button type="button" data-i18n="presetSwearing">Küfür</button>
@@ -264,6 +288,32 @@
           <p class="muted small" data-i18n="lendNote">Açıkken, kanalında moderatör olmayan ekip üyelerinin banları da senin yayıncı yetkinle uygulanır. İstediğin an kapatabilirsin.</p>
         </div>
 
+        <!-- Otomatik çapraz ban: tek seçim (kapalı / önizleme / açık); ince ayarlar katlanmış durur.
+             Durumu herkes görür, yalnızca sahip değiştirir; her üye kendi yetkisinin kullanılmasına kendisi izin verir. -->
+        <div id="autoban-card" class="card autoban" hidden>
+          <h3 data-i18n="autobanTitle"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Otomatik çapraz ban<span class="tag beta" data-i18n="experimental">Deneysel</span></h3>
+          <p class="muted small" data-i18n="autobanNote">Ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına da kendiliğinden uygulanır.</p>
+          <div id="autoban-mode" class="segmented" role="radiogroup" aria-label="Otomatik çapraz ban" data-i18n-aria="autobanTitle">
+            <label><input type="radio" name="autoban-mode" value="off"><span data-i18n="autobanModeOff">Kapalı</span></label>
+            <label><input type="radio" name="autoban-mode" value="preview"><span data-i18n="autobanModePreview">Önizleme</span></label>
+            <label><input type="radio" name="autoban-mode" value="on"><span data-i18n="autobanModeOn">Açık</span></label>
+          </div>
+          <p class="beta-note small" data-i18n="experimentalNote">Deneysel özellik: davranışı değişebilir ya da ileride kaldırılabilir.</p>
+          <p id="autoban-status" class="small"></p>
+          <button type="button" id="autoban-preview-show" class="ghost small" hidden data-i18n="autobanPreviewShow">Listeyi gör</button>
+          <ul id="autoban-preview" class="autoban-list" hidden></ul>
+          <details id="autoban-settings" class="help">
+            <summary data-i18n="autobanSettings">Ayarlar</summary>
+            <label class="switch"><input id="autoban-permanent" type="checkbox"><span data-i18n="autobanPermanentOnly">Yalnız kalıcı banlar</span></label>
+            <label class="switch"><input id="autoban-nobots" type="checkbox"><span data-i18n="autobanNoBots">Bot ve araç banlarını yayma</span></label>
+            <label class="switch"><input id="autoban-outsiders" type="checkbox"><span data-i18n="autobanOutsiders">Ekip üyesi olmayan moderatörlerin banlarını da yay</span></label>
+            <p class="muted small" data-i18n="autobanOutsidersNote">Kapalıyken yalnızca ekip üyelerinin attığı banlar yayılır; diğerleri listede görünür.</p>
+            <p class="muted small" data-i18n="autobanSources">Banları yayılacak kanallar</p>
+            <div id="autoban-sources" class="autoban-sources"></div>
+            <label id="autoban-lend-row" class="switch"><input id="autoban-lend" type="checkbox"><span data-i18n="autobanLend">Benim moderatör yetkim kullanılabilir</span></label>
+          </details>
+        </div>
+
         <div class="card">
           <h3 data-i18n="members"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Üyeler <span id="member-count" class="count"></span></h3>
           <ul id="members"></ul>
@@ -326,6 +376,7 @@
   </div>
 
   <script src="i18n.js"></script>
+  <script src="notes.js"></script>
   <script src="server-url.js"></script>
   <script src="panel.js"></script>
 </body>

@@ -11,3 +11,15 @@ __pycache__/
 
 # Mağaza paketi (tools/paketle.py üretir)
 dist/
+
+# Haiku olcum sonuclari (anonim ornek metinleri icerir)
+sonuc-*.json
+
+# Ozel calisma notu (GitHub disi; kopyasi VPS: /root/magnetosphere-calisma/DEVAM.md)
+DEVAM.md
+
+# On suzgecin gercek kelime listesi (depo disi; ornek: server/on_suzgec_kurallar.ornek.json)
+server/on_suzgec_kurallar.json
+
+# Haiku talimati (depo disi; ornek: server/karma_istem.ornek.txt)
+server/karma_istem.txt

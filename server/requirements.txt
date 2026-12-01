@@ -1,2 +1,4 @@
 # Yalnızca token şifreleme için gerekir (TOKEN_ENCRYPTION_KEY tanımlıysa).
 cryptography>=42
+# Yalnızca karma moderasyon için gerekir (KARMA_MODU tanımlıysa).
+anthropic>=2.15,<3

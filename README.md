@@ -416,11 +416,9 @@ dışarıdan bağımsız bir kanıt değildir, ama neyin ölçüldüğü bu dosy
 - Davet koduyla katılan kişi varsayılan olarak moderatör olur ve ekibin kanallarında ban atabilir; kodu
   yalnızca güvendiğin kişilerle paylaş ya da katılanları izleyici olarak başlat.
 - İstek sınırı hesap başınadır ve bellekte tutulur; oturumsuz isteklere karşı ters vekilde ayrıca sınır koy.
-- Sahiplik devri ile devralacak üyenin ekipten ayrılması tam aynı anda olursa ekip sahipsiz kalabilir.
-  Hesap silme ile ekibe yeni bir üyenin katılması aynı anda olursa ekip, uyarı verilmeden silinebilir.
-  İkisi de çok dar bir zaman aralığı gerektirir; düzeltilmesi planlanıyor.
-- `TOKEN_ENCRYPTION_KEY` boşsa sunucu yalnızca uyarı basar ve tokenları düz metin saklar. Herkese açık
-  bir sunucuda anahtarı mutlaka tanımla.
+- `TOKEN_ENCRYPTION_KEY` boşsa yerel denemede sunucu yalnızca uyarı basar ve tokenları düz metin saklar.
+  `PUBLIC_URL` bu bilgisayarın dışında bir adresse (localhost değilse) anahtar olmadan açılmaz; bilerek şifresiz çalıştırmak için
+  `ALLOW_PLAINTEXT_TOKENS=1`.
 
 ### Bağımsız denetim (Ekim 2026)
 

@@ -428,12 +428,9 @@ is public to everyone in this file.
 - A person who joins with an invite code becomes a moderator by default and can issue bans on the team's
   channels; share the code only with people you trust, or start new members as viewers.
 - The rate limit is per account and kept in memory; also set a limit on the reverse proxy against requests without a session.
-- If an ownership transfer and the departure of the member taking over happen at exactly the same moment,
-  the team can be left without an owner. If an account deletion and a new member joining the team happen at
-  the same moment, the team can be deleted without a warning. Both require a very narrow window of time; a
-  fix is planned.
-- If `TOKEN_ENCRYPTION_KEY` is empty, the server only prints a warning and stores tokens in plain text. On a
-  public server, always set the key.
+- If `TOKEN_ENCRYPTION_KEY` is empty, a local test server only prints a warning and stores tokens in plain
+  text. If `PUBLIC_URL` is not a localhost address, the server refuses to start without the key; set
+  `ALLOW_PLAINTEXT_TOKENS=1` to run without encryption on purpose.
 
 ### Independent audit (October 2026)
 

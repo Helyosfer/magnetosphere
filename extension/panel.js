@@ -251,7 +251,8 @@ function banCard(ban) {
     reasonRow(ban, reason, editable && (mine || can("admin"))),
     el("div", { className: "meta" },
       el("span", { className: "avatar mini", textContent: ban.created_by.slice(0, 1).toUpperCase() }),
-      el("span", { className: "who", textContent: ban.external ? t("externalWho", ban.created_by) : ban.created_by }),
+      el("span", { className: "who", textContent: ban.external ? t("externalWho", ban.created_by)
+        : ban.auto_source ? t("autoWho", ban.auto_source) : ban.created_by }),
       "·",
       timeEl(ban.created_at))
   );
@@ -480,6 +481,9 @@ function renderTeam() {
   // Yetki paylaşımı yalnızca kanalı bu ekibin listesinde olan üyeye sorulur; kararı yalnızca o verir.
   $("lend-card").hidden = !own || team.lend === undefined;
   $("lend").checked = Boolean(team.lend);
+
+  // Otomatik çapraz ban: herkes durumu görür, yalnızca sahip açıp kapatır; izleyiciler yetki veremez.
+  renderAutoban(team, owner);
 
   $("invite-card").hidden = !admin;
   $("invite").textContent = team.invite_code;
@@ -739,6 +743,8 @@ $("file-input").onchange = () => run($("file-pick"), async () => {
 async function loadMe(preferredTeamId, teamRequest) {
   state.me = await api("GET", "/me");
   $("who").textContent = state.me.user.name;
+  $("who").title = state.me.user.name;
+  $("account-who").textContent = state.me.user.name;
   $("avatar").textContent = state.me.user.name.slice(0, 1).toUpperCase();
   const teams = state.me.teams;
   $("team").replaceChildren(...teams.map((t) => el("option", { value: String(t.id), textContent: t.name })));
@@ -864,6 +870,108 @@ $("lend").onchange = () => run(null, async () => {
     if (lend && !(await ask(t("confirmLend", state.me.user.name)))) return;
     await api("POST", `/teams/${state.teamId}/lend`, { lend });
     showMessage(lend ? t("lendOn") : t("lendOff"), "info");
+  } finally {
+    await loadTeam();
+  }
+});
+
+// Otomatik çapraz ban kartı. Sunucu özelliği bilmiyorsa (eski sürüm) kart gizli kalır.
+function renderAutoban(team, owner) {
+  const mode = team.autoban_mode;
+  $("autoban-card").hidden = mode === undefined;
+  if (mode === undefined) return;
+  for (const radio of document.querySelectorAll('input[name="autoban-mode"]')) {
+    radio.checked = radio.value === mode;
+    radio.disabled = !owner;
+  }
+  const status = $("autoban-status");
+  status.className = "small";
+  if (mode === "off") {
+    status.textContent = owner ? t("autobanOffHint") : "";
+  } else if (team.autoban_paused_at) {
+    status.textContent = t("autobanPaused");
+    status.className = "small warn-text";
+  } else if (mode === "preview") {
+    status.textContent = team.autoban_preview_7d ? t("autobanPreviewCount", team.autoban_preview_7d) : t("autobanPreviewEmpty");
+  } else {
+    status.textContent = team.autoban_helpers ? t("autobanHelpers", team.autoban_helpers) : t("autobanNoHelpers");
+    if (!team.autoban_helpers) status.className = "small warn-text";
+  }
+  // Açık modda da liste görünür: ekip dışındaki moderatörlerin yayılmayan banları burada durur.
+  $("autoban-preview-show").hidden = mode === "off" || !team.autoban_preview_7d || !can("mod");
+  $("autoban-preview").hidden = true;
+  $("autoban-permanent").checked = !team.autoban_timeouts;
+  $("autoban-nobots").checked = !team.autoban_bots;
+  $("autoban-outsiders").checked = Boolean(team.autoban_outsiders);
+  $("autoban-permanent").disabled = $("autoban-nobots").disabled = $("autoban-outsiders").disabled = !owner;
+  const sources = team.autoban_sources;
+  $("autoban-sources").replaceChildren(...team.channels.map((c) => el("label", { className: "switch" },
+    el("input", {
+      type: "checkbox", value: c.broadcaster_id, disabled: !owner,
+      checked: !sources || sources.includes(c.broadcaster_id),
+      onchange: saveAutobanSources,
+    }),
+    el("span", { className: "mono", textContent: c.slug }))));
+  $("autoban-lend-row").hidden = !can("mod");
+  $("autoban-lend").checked = Boolean(team.autoban_lend);
+}
+
+const autobanSetting = (body) => run(null, async () => {
+  try {
+    await api("POST", `/teams/${state.teamId}/settings`, body);
+    showMessage(t("saved"), "info");
+  } finally {
+    await loadTeam();
+  }
+});
+
+function saveAutobanSources() {
+  const boxes = [...$("autoban-sources").querySelectorAll("input")];
+  const chosen = boxes.filter((b) => b.checked).map((b) => Number(b.value));
+  autobanSetting({ autoban_sources: chosen.length === boxes.length ? null : chosen });
+}
+
+for (const radio of document.querySelectorAll('input[name="autoban-mode"]')) {
+  radio.onchange = () => run(null, async () => {
+    const mode = radio.value;
+    try {
+      // Açmak tek onayla olur: sahip kendi yetkisinin kullanılmasına da aynı anda izin verir.
+      if (mode === "on" && !(await ask(t("confirmAutoban")))) return;
+      await api("POST", `/teams/${state.teamId}/settings`, { autoban_mode: mode, lend_self: mode === "on" });
+      showMessage(t(mode === "on" ? "autobanOn" : mode === "preview" ? "autobanPreviewOn" : "autobanOff"), "info");
+    } finally {
+      await loadTeam();
+    }
+  });
+}
+
+$("autoban-permanent").onchange = () => autobanSetting({ autoban_timeouts: !$("autoban-permanent").checked });
+$("autoban-nobots").onchange = () => autobanSetting({ autoban_bots: !$("autoban-nobots").checked });
+$("autoban-outsiders").onchange = async () => {
+  const on = $("autoban-outsiders").checked;
+  // Açmak, ekipte olmayan kişilerin kararlarını da bütün kanallara taşır: sahibe açıkça sorulur.
+  if (on && !(await ask(t("confirmAutobanOutsiders")))) {
+    $("autoban-outsiders").checked = false;
+    return;
+  }
+  autobanSetting({ autoban_outsiders: on });
+};
+
+$("autoban-preview-show").onclick = () => run($("autoban-preview-show"), async () => {
+  const { items } = await api("GET", `/teams/${state.teamId}/autoban/preview`);
+  $("autoban-preview").replaceChildren(...items.slice(0, 30).map((item) => el("li", {},
+    el("span", { className: "name", textContent: item.target_name }),
+    el("span", { className: "muted small", textContent: t("autobanWould", item.source, item.moderator, item.channels.join(", ")) }))));
+  $("autoban-preview").hidden = false;
+  $("autoban-preview-show").hidden = true;
+});
+
+$("autoban-lend").onchange = () => run(null, async () => {
+  const lend = $("autoban-lend").checked;
+  try {
+    if (lend && !(await ask(t("confirmAutobanLend")))) return;
+    await api("POST", `/teams/${state.teamId}/autoban-lend`, { lend });
+    showMessage(t("saved"), "info");
   } finally {
     await loadTeam();
   }
@@ -1407,19 +1515,148 @@ new ResizeObserver(fitTabs).observe(document.querySelector(".tabs"));
 // Ayarlar başlıktaki dişliyle açılır. Açıkken giriş ve uygulama görünümleri CSS ile gizlenir; kapanınca
 // oldukları gibi geri gelir, panel yeniden yüklenmez.
 function toggleSettings(open = !document.body.classList.contains("settings-open")) {
+  if (open) toggleInbox(false);
   document.body.classList.toggle("settings-open", open);
   $("settings-view").hidden = !open;
   $("settings-toggle").setAttribute("aria-expanded", String(open));
   scrollTo(0, 0);
 }
 
-$("settings-toggle").onclick = () => toggleSettings();
+$("settings-toggle").onclick = () => { toggleInbox(false); toggleSettings(); };
 $("settings-close").onclick = () => toggleSettings(false);
 addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && document.body.classList.contains("settings-open") && !$("confirm").open) {
-    toggleSettings(false);
-  }
+  if (event.key !== "Escape" || $("confirm").open) return;
+  if (document.body.classList.contains("settings-open")) toggleSettings(false);
+  if (document.body.classList.contains("inbox-open")) toggleInbox(false);
 });
+
+// ---- Bildirimler: duyurular (sunucudan) ve sürüm notları (notes.js) ----
+// Okundu bilgisi bu tarayıcıda tutulur: notesSeen (son açılan sürüm notu), seenAnnouncements (görülen duyurular),
+// dismissedAnnouncements (üstteki şeridi kapatılan kritik duyurular). Sunucuya hiçbir şey gönderilmez.
+const inbox = { announcements: [], seen: [], dismissed: [], notesSeen: "", tab: null };
+const LATEST_NOTE = RELEASE_NOTES[0]?.version || "";
+
+// Duyuru bağlantısı yalnızca https:// olabilir (javascript: gibi şemalar panelde hiçbir koşulda açılmaz).
+const safeLink = (link) => {
+  try { return new URL(link).protocol === "https:" ? link : null; } catch { return null; }
+};
+const announceText = (a) => a.texts[LANG] || a.texts.en || a.texts.tr || Object.values(a.texts)[0] || "";
+const shortDate = (when) => new Date(when).toLocaleDateString(localeTag(), { day: "numeric", month: "short" });
+
+async function loadInbox() {
+  const stored = await chrome.storage.local.get(["notesSeen", "seenAnnouncements", "dismissedAnnouncements"]);
+  inbox.notesSeen = stored.notesSeen || "";
+  inbox.seen = stored.seenAnnouncements || [];
+  inbox.dismissed = stored.dismissedAnnouncements || [];
+  // Duyurular kişiye özel değildir; oturum olmadan da okunur. Sunucuya ulaşılamazsa yalnızca sürüm notları kalır.
+  if (!serverUrlProblem(state.server)) {
+    try {
+      const res = await fetch(state.server + "/announcements");
+      if (res.ok) inbox.announcements = ((await res.json()).announcements || []).filter((a) => announceText(a));
+    } catch { /* duyuru alınamadıysa sessizce geçilir */ }
+  }
+  // Artık yayında olmayan duyuruların kaydı tutulmaz.
+  const live = new Set(inbox.announcements.map((a) => a.id));
+  inbox.seen = inbox.seen.filter((id) => live.has(id));
+  inbox.dismissed = inbox.dismissed.filter((id) => live.has(id));
+  renderInboxBadges();
+  renderAnnounceBanner();
+}
+
+const unreadAnnouncements = () => inbox.announcements.filter((a) => !inbox.seen.includes(a.id));
+const newsUnread = () => Boolean(LATEST_NOTE) && inbox.notesSeen !== LATEST_NOTE;
+
+function renderInboxBadges() {
+  const announce = unreadAnnouncements().length > 0;
+  $("inbox-dot").hidden = !(announce || newsUnread());
+  $("announce-dot").hidden = !announce;
+  $("news-dot").hidden = !newsUnread();
+}
+
+// Üstte yalnızca kapatılmamış en yeni kritik duyuru durur.
+function renderAnnounceBanner() {
+  const top = inbox.announcements.find((a) => a.level === "kritik" && !inbox.dismissed.includes(a.id));
+  $("announce").hidden = !top;
+  if (!top) return;
+  $("announce-text").textContent = announceText(top);
+  const link = safeLink(top.link);
+  $("announce-link").hidden = !link;
+  if (link) $("announce-link").href = link;
+  $("announce-close").onclick = () => {
+    inbox.dismissed = [...inbox.dismissed, top.id];
+    markAnnouncementsSeen([top.id]);
+    chrome.storage.local.set({ dismissedAnnouncements: inbox.dismissed });
+    renderAnnounceBanner();
+  };
+}
+
+function markAnnouncementsSeen(ids) {
+  inbox.seen = [...new Set([...inbox.seen, ...ids])];
+  chrome.storage.local.set({ seenAnnouncements: inbox.seen });
+  renderInboxBadges();
+}
+
+function renderInboxList() {
+  const list = $("inbox-list");
+  if (inbox.tab === "announcements") {
+    const unread = new Set(unreadAnnouncements().map((a) => a.id));
+    list.replaceChildren(...(inbox.announcements.length ? inbox.announcements.map((a) => {
+      const critical = a.level === "kritik";
+      const meta = el("div", { className: "inbox-meta" },
+        el("span", { className: `tag ${critical ? "crit" : "info"}`, textContent: t(critical ? "important" : "announcement") }),
+        el("time", { textContent: shortDate(a.starts_at * 1000) }));
+      if (unread.has(a.id)) meta.append(el("i", { className: "pip" }));
+      const item = el("article", { className: `inbox-item${critical ? " critical" : ""}` }, meta,
+        el("p", { textContent: announceText(a), dir: "auto" }));
+      const link = safeLink(a.link);
+      if (link) item.append(el("a", { href: link, target: "_blank", rel: "noopener", textContent: t("details") }));
+      return item;
+    }) : [emptyState("bell", t("noAnnouncements"), t("noAnnouncementsHint"))]));
+    markAnnouncementsSeen([...unread]);
+  } else {
+    list.replaceChildren(...RELEASE_NOTES.map((note, index) => {
+      const meta = el("div", { className: "inbox-meta" },
+        el("span", { className: "tag ver", textContent: t("version", note.version) }),
+        el("time", { textContent: shortDate(`${note.date}T12:00:00Z`) }));
+      if (index === 0 && newsUnread()) meta.append(el("i", { className: "pip" }));
+      const items = noteItems(note).map(([title, text], i) => {
+        const head = el("strong", { textContent: title });
+        if (note.beta?.includes(i)) head.append(el("span", { className: "tag beta", textContent: t("experimental") }));
+        return el("li", {}, head, el("span", { textContent: text }));
+      });
+      return el("article", { className: "inbox-item" }, meta, el("ul", { className: "note-items" }, ...items));
+    }));
+    if (newsUnread()) {
+      inbox.notesSeen = LATEST_NOTE;
+      chrome.storage.local.set({ notesSeen: LATEST_NOTE });
+      renderInboxBadges();
+    }
+  }
+}
+
+function showInboxTab(tab) {
+  inbox.tab = tab;
+  for (const input of document.querySelectorAll('input[name="inbox-tab"]')) input.checked = input.value === tab;
+  renderInboxList();
+}
+
+for (const input of document.querySelectorAll('input[name="inbox-tab"]')) {
+  input.onchange = () => showInboxTab(input.value);
+}
+
+// Ayarlar gibi açılır: açıkken giriş ve uygulama görünümleri gizlenir, kapanınca oldukları gibi geri gelir.
+function toggleInbox(open = !document.body.classList.contains("inbox-open")) {
+  if (open) toggleSettings(false);
+  document.body.classList.toggle("inbox-open", open);
+  $("inbox-view").hidden = !open;
+  $("inbox-toggle").setAttribute("aria-expanded", String(open));
+  // Okunmamış duyuru varsa Duyurular, yoksa Yenilikler açılır.
+  if (open) showInboxTab(unreadAnnouncements().length || !newsUnread() && inbox.announcements.length ? "announcements" : "news");
+  scrollTo(0, 0);
+}
+
+$("inbox-toggle").onclick = () => toggleInbox();
+$("inbox-close").onclick = () => toggleInbox(false);
 
 // Diller kendi adlarıyla listelenir; seçim saklanır ve panel yeni dille baştan açılır.
 function renderSettings() {
@@ -1456,6 +1693,7 @@ async function showPolicyNote() {
   showPolicyNote();
   const stored = await chrome.storage.local.get(["server", "token", "teamId"]);
   state.server = stored.server || DEFAULT_SERVER;
+  loadInbox();
   state.token = stored.token || null;
   state.teamId = stored.teamId || null;
   // Eski sürümlerin kaydettiği şifresiz adresle oturum açılmaz; kullanıcı adresi düzeltip yeniden giriş yapar.

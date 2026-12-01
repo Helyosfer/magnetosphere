@@ -7,9 +7,12 @@ import os
 import re
 import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 import urllib.error
 import urllib.parse
@@ -33,11 +36,12 @@ USERS = {1: "yayinci-a", 2: "yayinci-b", 3: "yayinci-c", 10: "mod-ali", 11: "mod
          30: "sahip-u", 31: "mod-u", 32: "izleyici-u", 97: "trol-iki", 98: "eski-trol",
          40: "sahip-k", 41: "yayinci-k", 42: "baska-ekip", 60: "sahip-d", 61: "mod-d", 62: "disari-d",
          63: "sahip-o", 64: "yeni-o", 65: "sahip-q", 66: "mod-q", 67: "sahip-t", 68: "sahip-r", 69: "sahip-v", 70: "sahip-w", 71: "sahip-x",
-         72: "sahip-y", 73: "mod-y", 74: "sahip-s", 75: "sahip-e", 76: "sahip-kapali", 77: "sahip-kilit",
+         72: "sahip-y", 73: "mod-y", 74: "sahip-s", 75: "sahip-e", 76: "sahip-kapali", 77: "sahip-kilit", 78: "sahip-sayac", 79: "uye-sayac", 80: "sahip-oto", 81: "kanal-bir", 82: "kanal-iki", 83: "kanal-uc", 84: "mod-oto", 85: "izleyici-oto", 86: "hedef-oto-1", 87: "hedef-oto-2", 88: "hedef-oto-3", 89: "hedef-oto-4",
          90: "sahip-z", 91: "mod-z1", 92: "mod-z2", 93: "izleyici-z", 94: "cikan-z", 95: "silinen-z",
-         96: "hedef-z"}
+         96: "hedef-z", 100: "sahip-yaris", 101: "uye-yaris", 102: "yeni-yaris"}
 # mod-ali yalnızca yayinci-a'da, mod-m yalnızca yayinci-c'de moderatör
-MODS = {1: {10}, 2: set(), 3: {22}, 20: set(), 30: {31}, 40: set(), 41: {40}, 42: set(), 90: {91, 92}}
+MODS = {1: {10}, 2: set(), 3: {22}, 20: set(), 30: {31}, 40: set(), 41: {40}, 42: set(), 90: {91, 92},
+        80: set(), 81: {80, 84}, 82: {80}, 83: {80}}
 BANNED = set()               # (broadcaster_id, user_id)
 LOOKUPS = []                 # her kullanıcı sorgusunda istenen slug listesi
 REVOKED = set()              # hesap silinince geri alınan tokenlar
@@ -1662,12 +1666,251 @@ class CrossBanTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code
 
+    def test_concurrent_membership_changes(self):
+        """Eş zamanlı istekler: kontrol ile yazma arasına başka bir isteğin yazması girer (işlem başında taklit edilir)."""
+        sahip, uye, yeni = self.login(100), self.login(101), self.login(102)
+        _, team, _ = call(self.base, "POST", "/teams", sahip, {"name": "Yaris"})
+        tid = team["id"]
+        code = call(self.base, "GET", f"/teams/{tid}", sahip)[1]["invite_code"]
+        self.assertEqual(call(self.base, "POST", "/teams/join", uye, {"invite_code": code})[0], 200)
+        original = app.transaction
+
+        @contextlib.contextmanager
+        def araya_gir(sql, *args):
+            """İlk işlem başlar başlamaz, sanki başka bir istek önce davranmış gibi sql'i uygular."""
+            state = {"done": False}
+
+            @contextlib.contextmanager
+            def patched(db):
+                with original(db):
+                    if not state["done"]:
+                        state["done"] = True
+                        db.execute(sql, args)
+                    yield
+            app.transaction = patched
+            try:
+                yield
+            finally:
+                app.transaction = original
+
+        def owner():
+            db = app.connect()
+            try:
+                return db.execute("SELECT owner_id FROM teams WHERE id = ?", (tid,)).fetchone()[0]
+            finally:
+                db.close()
+
+        try:
+            # Devralacak üye bu sırada ayrıldı: devir olmaz, ekip sahipsiz kalmaz.
+            with araya_gir("DELETE FROM members WHERE team_id = ? AND user_id = 101", tid):
+                self.assertEqual(call(self.base, "POST", f"/teams/{tid}/members/101/role", sahip, {"role": "owner"})[0], 404)
+            self.assertEqual(owner(), 100)
+            self.assertEqual(call(self.base, "POST", "/teams/join", uye, {"invite_code": code})[0], 200)
+
+            # Ayrılmak isteyen üyeye bu sırada sahiplik devredildi: ayrılamaz.
+            with araya_gir("UPDATE teams SET owner_id = 101 WHERE id = ?", tid):
+                self.assertEqual(call(self.base, "POST", f"/teams/{tid}/leave", uye)[0], 400)
+            self.assertEqual(call(self.base, "GET", f"/teams/{tid}", uye)[0], 200)     # hâlâ üye
+            db = app.connect()
+            db.execute("UPDATE teams SET owner_id = 100 WHERE id = ?", (tid,))
+            db.commit()
+            db.close()
+
+            # Hesap silinirken ekibe yeni biri katıldı: ekip habersiz silinmez, hesap da silinmez, yetki geri alınmaz.
+            self.assertEqual(call(self.base, "POST", f"/teams/{tid}/leave", uye)[0], 200)
+            revoked = set(REVOKED)
+            with araya_gir("INSERT INTO members (team_id, user_id, role, lend) VALUES (?, 102, 'mod', 0)", tid):
+                self.assertEqual(call(self.base, "DELETE", "/me", sahip)[0], 409)
+            self.assertEqual(REVOKED, revoked)
+            self.assertEqual(owner(), 100)
+            self.assertEqual(call(self.base, "GET", "/me", sahip)[0], 200)        # hesap silinmedi
+        finally:
+            app.transaction = original
+            call(self.base, "DELETE", f"/teams/{tid}", sahip)
+
+    def test_announcements(self):
+        """Duyurular oturumsuz okunur; yalnızca geçerli olanlar, en yeni önce. Ekleme aracı metin ve bağlantıyı denetler."""
+        now = int(time.time())
+        db = app.connect()
+        try:
+            db.execute("DELETE FROM announcements")
+            rows = [("normal", {"tr": "eski"}, None, now - 7200, now - 3600),            # süresi doldu
+                    ("kritik", {"tr": "gecikme", "en": "delay"}, "https://ornek.example", now - 60, now + 3600),
+                    ("normal", {"en": "new"}, None, now - 30, now + 3600),
+                    ("normal", {"tr": "gelecek"}, None, now + 3600, now + 7200)]       # henüz başlamadı
+            for level, texts, link, start, end in rows:
+                db.execute("INSERT INTO announcements (level, texts, link, starts_at, ends_at) VALUES (?,?,?,?,?)",
+                           (level, json.dumps(texts), link, start, end))
+            db.commit()
+        finally:
+            db.close()
+        status, data, _ = call(self.base, "GET", "/announcements")
+        self.assertEqual(status, 200)
+        self.assertEqual([(a["level"], a["texts"]) for a in data["announcements"]],
+                         [("normal", {"en": "new"}), ("kritik", {"tr": "gecikme", "en": "delay"})])
+        self.assertEqual(data["announcements"][1]["link"], "https://ornek.example")
+
+        tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "duyuru.py")
+
+        def run(*args):
+            out = subprocess.run([sys.executable, tool, app.CFG["db"], *args], capture_output=True, text=True,
+                                 encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            return out.returncode, out.stdout + out.stderr
+
+        self.assertNotEqual(run("ekle", "--de", "nur deutsch")[0], 0)                     # tr ya da en şart
+        self.assertNotEqual(run("ekle", "--tr", "x", "--baglanti", "http://ornek")[0], 0)  # yalnızca https
+        code, out = run("ekle", "--tr", "bakım var", "--kritik", "--saat", "1")
+        self.assertEqual(code, 0, out)
+        new_id = int(re.search(r"Duyuru (\d+)", out).group(1))
+        self.assertEqual(call(self.base, "GET", "/announcements")[1]["announcements"][0]["texts"], {"tr": "bakım var"})
+        self.assertEqual(run("bitir", str(new_id))[0], 0)
+        self.assertNotIn(new_id, [a["id"] for a in call(self.base, "GET", "/announcements")[1]["announcements"]])
+
+    def test_token_key_required_on_public_server(self):
+        saved = dict(app.CFG)
+        try:
+            app.CFG.update(token_key="", public_url="https://ornek.example")
+            os.environ.pop("ALLOW_PLAINTEXT_TOKENS", None)
+            with self.assertRaises(SystemExit):
+                app.check_token_key()
+            app.CFG.update(public_url="http://ornek.example")      # TLS vekili arkasında http:// ile kurulmuş
+            with self.assertRaises(SystemExit):
+                app.check_token_key()
+            os.environ["ALLOW_PLAINTEXT_TOKENS"] = "1"
+            app.check_token_key()                          # bilerek şifresiz: yalnızca uyarı
+            os.environ.pop("ALLOW_PLAINTEXT_TOKENS")
+            app.CFG.update(public_url="http://localhost:8787")
+            app.check_token_key()                          # yerel deneme: yalnızca uyarı
+        finally:
+            app.CFG.clear()
+            app.CFG.update(saved)
+
+    def test_karma_golge(self):
+        """Karma moderasyon gölge modu: ön süzgeç aday seçer, Haiku (sahte) etiketler, sonuç yalnızca kaydedilir."""
+        istekler = []
+
+        class SahteHaiku:
+            class messages:
+                @staticmethod
+                def create(**kw):
+                    ogeler = json.loads(kw["messages"][0]["content"])
+                    istekler.append(ogeler)
+                    sonuc = [{"i": o["i"], "guven": 10 if "bonus" in o["metin"] else 70, "gerekce": "test",
+                              # "hakaret" Haiku'dan gelse de süzgeç spam bulmadıysa reklam etiketi düşmeli
+                              "etiketler": ["spam_reklam"] if "bonus" in o["metin"] or "amk" in o["metin"]
+                              else ["kufur_argo"]} for o in ogeler]
+                    return types.SimpleNamespace(
+                        stop_reason="end_turn",
+                        content=[types.SimpleNamespace(type="text", text=json.dumps({"sonuclar": sonuc}))],
+                        usage=types.SimpleNamespace(input_tokens=1000, output_tokens=200,
+                                                    cache_creation_input_tokens=0, cache_read_input_tokens=0))
+
+        kanal, now = 9001, int(time.time())
+
+        def mesaj(mid, uid, text, at, badges=(), name="izleyici"):
+            return {"message_id": mid, "content": text, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at)),
+                    "broadcaster": {"user_id": kanal, "username": "kanal-karma", "channel_slug": "kanal-karma"},
+                    "sender": {"user_id": uid, "username": name, "is_verified": False,
+                               "identity": {"badges": [{"type": b} for b in badges]}}}
+
+        app.CFG.update(karma="golge", karma_gunluk_dolar=0.5)
+        app.KARMA_IZ = app.davranis.Izleyici()
+        # Gerçek kelime listesi depoda yok: test, her ortamda aynı sonucu versin diye depodaki örnek listeyle çalışır.
+        onceki_liste = app.on_suzgec.KAYNAK
+        app.on_suzgec.kurallari_yukle(app.on_suzgec.ORNEK)
+        db = app.connect()
+        try:
+            with app.transaction(db):
+                for event in [
+                    mesaj("k1", 9_100_001, "ѕuper bet 5000 TL deneme bonusu googleden aratın", now),
+                    mesaj("k2", 9_100_002, "abi bu arabayı 5k ya sat kolay para", now + 1),          # süzgeç: aday değil
+                    mesaj("k3", 9_100_003, "ornekbet bonus", now + 2, badges=("subscriber",)),     # güvenilir rozet
+                    mesaj("k4", 9_100_004, "oha amk", now + 3),
+                    mesaj("k5", 9_100_005, "ban me please mods", now + 4),
+                    mesaj("k6", 9_100_005, "ban me please mods", now + 5),
+                    mesaj("k7", 9_100_005, "ban me please mods", now + 6),                       # 3. tekrar: aday
+                ]:
+                    app.store_chat(db, event, now, {kanal})
+            aday = dict(db.execute("SELECT message_id, sinyaller FROM karma_kayit WHERE broadcaster_id = ?", (kanal,)))
+            self.assertEqual(sorted(aday), ["k1", "k4", "k7"])
+            self.assertEqual(json.loads(aday["k7"]), ["tekrar"])
+
+            # Günlük tavan dolmuşsa adaylar Haiku'ya gitmeden atlanır.
+            day = time.strftime("%Y-%m-%d", time.gmtime(now))
+            db.execute("INSERT INTO karma_harcama (day, dolar) VALUES (?, 0.6)", (day,))
+            self.assertTrue(app.process_karma(db, SahteHaiku, now))
+            self.assertEqual(istekler, [])
+            self.assertEqual({r[0] for r in db.execute("SELECT durum FROM karma_kayit WHERE broadcaster_id = ?",
+                                                        (kanal,))}, {"atlandi"})
+
+            db.execute("DELETE FROM karma_harcama WHERE day = ?", (day,))
+            db.execute("UPDATE karma_kayit SET durum = 'aday', gerekce = NULL WHERE broadcaster_id = ?", (kanal,))
+            self.assertTrue(app.process_karma(db, SahteHaiku, now))
+            self.assertFalse(app.process_karma(db, SahteHaiku, now))     # bekleyen kalmadı
+            self.assertEqual(len(istekler), 1)
+            gonderilen = {o["metin"]: o for o in istekler[0]}
+            # Haiku'ya giden metin temizlenmiş, davranış sinyali eklenmiş; kişi kimliği gitmez.
+            self.assertEqual(gonderilen["ban me please mods"]["davranis"], ["tekrar"])
+            self.assertTrue(all("user_id" not in o for o in istekler[0]))
+            sonuc = {m: json.loads(e) for m, e in db.execute(
+                "SELECT message_id, etiketler FROM karma_kayit WHERE broadcaster_id = ? AND durum = 'tamam'", (kanal,))}
+            self.assertEqual(sonuc["k1"], ["spam_reklam"])
+            self.assertEqual(sonuc["k4"], [])            # süzgeç yalnız küfür buldu: "reklam" etiketi geçersiz
+            harcama = db.execute("SELECT dolar, istek, mesaj FROM karma_harcama WHERE day = ?", (day,)).fetchone()
+            self.assertEqual((harcama[1], harcama[2]), (1, 3))
+            self.assertAlmostEqual(harcama[0], (1000 * 0.10 + 200 * 0.50) / 1e6)
+
+            # Yanıt alınamayan istek de ücretlendirilmiş olabilir: tahmini tutar tavana sayılır, aday yeniden denenir.
+            class Kopuk:
+                class messages:
+                    @staticmethod
+                    def create(**kw):
+                        raise TimeoutError("zaman aşımı")
+            db.execute("UPDATE karma_kayit SET durum = 'aday' WHERE message_id = 'k4'")
+            before = db.execute("SELECT dolar FROM karma_harcama WHERE day = ?", (day,)).fetchone()[0]
+            with self.assertRaises(TimeoutError):
+                app.process_karma(db, Kopuk, now)
+            after = db.execute("SELECT dolar FROM karma_harcama WHERE day = ?", (day,)).fetchone()[0]
+            self.assertGreater(after, before)
+            self.assertEqual(db.execute("SELECT durum FROM karma_kayit WHERE message_id = 'k4'").fetchone()[0], "aday")
+            db.execute("UPDATE karma_kayit SET durum = 'tamam' WHERE message_id = 'k4'")
+
+            # Eski adaylar puanlanmaz; hesap silinince kayıt da gider.
+            db.execute("UPDATE karma_kayit SET durum = 'aday', created_at = ? WHERE message_id = 'k1'", (now - 7200,))
+            self.assertFalse(app.process_karma(db, SahteHaiku, now))
+            self.assertEqual(db.execute("SELECT durum FROM karma_kayit WHERE message_id = 'k1'").fetchone()[0], "atlandi")
+            db.execute("INSERT OR IGNORE INTO users (id, name, access_token, refresh_token, expires_at) "
+                       "VALUES (9100900, 'karma-sahip', '', '', 0)")
+            ekip = db.execute("INSERT INTO teams (name, invite_code, owner_id) VALUES ('karma', 'KARMA-TEST', 9100900) "
+                              "RETURNING id").fetchone()[0]
+            for eid, target, moderator in (("oj1", 9_100_005, 9_100_001), ("oj2", 9_100_001, 9_100_005)):
+                db.execute("INSERT INTO autoban_jobs (team_id, event_id, broadcaster_id, target_id, target_name, "
+                           "moderator_id, moderator_name, reason, created_at, status) VALUES (?,?,?,?,?,?,?,'',?,'preview')",
+                           (ekip, eid, kanal, target, "hedef", moderator, "banlayan", now))
+            app.forget_chatter(db, 9_100_005)
+            self.assertIsNone(db.execute("SELECT 1 FROM karma_kayit WHERE message_id = 'k7'").fetchone())
+            # Yasaklanan olarak geçtiği iş silinir; yasaklayan olarak geçtiği işte adı ve kimliği kalmaz.
+            self.assertEqual([tuple(r) for r in db.execute(
+                "SELECT event_id, moderator_id, moderator_name FROM autoban_jobs WHERE broadcaster_id = ?", (kanal,))],
+                [("oj2", None, None)])
+            db.execute("DELETE FROM autoban_jobs WHERE broadcaster_id = ?", (kanal,))
+            db.execute("DELETE FROM teams WHERE id = ?", (ekip,))
+            db.execute("DELETE FROM users WHERE id = 9100900")
+        finally:
+            app.CFG["karma"] = ""
+            app.on_suzgec.kurallari_yukle(onceki_liste)
+            for table in ("karma_kayit", "chat_messages", "chat_user_channels"):
+                db.execute(f"DELETE FROM {table} WHERE broadcaster_id = ?", (kanal,))
+            db.execute("DELETE FROM chat_users WHERE user_id BETWEEN 9100000 AND 9100999")
+            db.execute("DELETE FROM karma_harcama")
+            db.close()
+
     def test_anonymize_events(self):
         # Metin temizliği: bağlantı, e-posta, bahsetme, telefon, bilinen ad ve kanal adı çıkar; emote kimliği atılır.
         self.assertEqual(
-            app.scrub("salvobet @ali77 www.salvo.bet a@b.com 0532 123 45 67 SpamBot99 yayinci-a [emote:41:Sadge]",
+            app.scrub("ornekbet @ali77 www.ornek.bet a@b.com 0532 123 45 67 SpamBot99 yayinci-a [emote:41:Sadge]",
                       {"spambot99"}, {"yayinci-a"}),
-            "salvobet @kullanici <link> <eposta> <numara> <kullanici> <kanal> [emote:Sadge]")
+            "ornekbet @kullanici <link> <eposta> <numara> <kullanici> <kanal> [emote:Sadge]")
         self.assertEqual(app.ban_kind("Auto Ban: First 10 Messages / High-Risk Bot Ad"), "spam")
         self.assertEqual(app.ban_kind(""), "gerekcesiz")
         self.assertEqual(app.ban_kind("Cross-Ban. Automated by Mo'Kick."), "capraz_ban")
@@ -1682,7 +1925,7 @@ class CrossBanTest(unittest.TestCase):
             for uid, name, badges in users:
                 db.execute("INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
                            "VALUES (?,?,?,?,1,0,?)", (uid, name, t, t, badges))
-            msgs = [("a1", 30_000_123, "salvobet 5000 TL bonus googleden aratın 0532 123 45 67", t),
+            msgs = [("a1", 30_000_123, "ornekbet 5000 TL bonus googleden aratın 0532 123 45 67", t),
                     ("a2", 41_000_001, "selam SpamBot99 hoş geldin", t + 10),
                     ("a3", 41_000_001, "[emote:1:KEKW] [emote:2:KEKW]", t + 20),    # yalnız emote: alınmaz
                     ("a4", 41_000_002, "!komutlar", t + 30),                         # bot rozetli: alınmaz
@@ -1699,7 +1942,7 @@ class CrossBanTest(unittest.TestCase):
             rows = [tuple(r) for r in db.execute(
                 "SELECT text, nth, minutes_seen, badges, id_bucket, banned, ban_kind FROM chat_samples ORDER BY id")]
             self.assertEqual(rows, [
-                ("salvobet 5000 TL bonus googleden aratın <numara>", 1, 0, "[]", 3, 1, "spam"),
+                ("ornekbet 5000 TL bonus googleden aratın <numara>", 1, 0, "[]", 3, 1, "spam"),
                 ("selam <kullanici> hoş geldin", 1, 0, '["subscriber"]', 4, 0, None)])
             # Örnek tablosunda kişiyi ya da kanalı gösteren sütun yok.
             columns = {c[1] for c in db.execute("PRAGMA table_info(chat_samples)")}
@@ -1711,6 +1954,238 @@ class CrossBanTest(unittest.TestCase):
                         "DELETE FROM chat_users WHERE user_id IN (30000123, 41000001, 41000002)"):
                 db.execute(sql)
             db.close()
+
+    def test_stats_counters(self):
+        """Günlük sayaçlar artar, ekip silinse de kalır; rapor aracı dönemleri ve değişimi hesaplar."""
+        def stat(metric):
+            db = app.connect()
+            try:
+                row = db.execute("SELECT value FROM daily_stats WHERE day = ? AND metric = ?",
+                                 (app.stat_day(), metric)).fetchone()
+                return row[0] if row else 0
+            finally:
+                db.close()
+
+        before = {m: stat(m) for m in ("yeni_kullanici", "yeni_ekip", "ban", "ban_kaldirma", "silinen_ekip",
+                                       "silinen_ban", "ekibe_katilim")}
+        sahip = self.login(78)
+        self.login(78)                                    # ikinci giriş yeni kullanıcı sayılmaz
+        uye = self.login(79)
+        _, team, _ = call(self.base, "POST", "/teams", sahip, {"name": "Sayac"})
+        _, info, _ = call(self.base, "GET", f"/teams/{team['id']}", sahip)
+        self.assertEqual(call(self.base, "POST", "/teams/join", uye, {"invite_code": info["invite_code"]})[0], 200)
+        _, ban, _ = call(self.base, "POST", f"/teams/{team['id']}/bans", sahip, {"username": "trol"})
+        self.assertEqual(call(self.base, "DELETE", f"/teams/{team['id']}/bans/{ban['id']}", sahip)[0], 200)
+        self.assertEqual(call(self.base, "DELETE", f"/teams/{team['id']}", sahip)[0], 200)
+        after = {m: stat(m) - v for m, v in before.items()}
+        self.assertEqual(after, {"yeni_kullanici": 2, "yeni_ekip": 1, "ban": 1, "ban_kaldirma": 1,
+                                 "silinen_ekip": 1, "silinen_ban": 1, "ekibe_katilim": 1})
+
+        db = app.connect()
+        try:
+            app.snapshot_stats(db)
+            self.assertEqual(db.execute("SELECT value FROM daily_stats WHERE day = ? AND metric = 'durum_ekip'",
+                                        (app.stat_day(),)).fetchone()[0],
+                             db.execute("SELECT COUNT(*) FROM teams").fetchone()[0])
+        finally:
+            db.close()
+
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "istatistik", os.path.join(os.path.dirname(__file__), "..", "tools", "istatistik.py"))
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        import datetime as dt
+        rows = {dt.date(2026, 11, 2): {"ban": 10, "durum_ekip": 20}, dt.date(2026, 11, 8): {"ban": 10, "durum_ekip": 21},
+                dt.date(2026, 11, 9): {"ban": 30, "durum_ekip": 21}, dt.date(2026, 11, 15): {"durum_ekip": 25}}
+        weeks = tool.summarize(rows, "hafta", 4, dt.date(2026, 11, 30))
+        self.assertEqual([(w["toplam"]["ban"], w["durum"]["durum_ekip"]) for w in weeks], [(20, 21), (30, 25)])
+        self.assertEqual(weeks[1]["degisim"]["ban"], 50.0)
+        self.assertEqual(weeks[1]["degisim"]["durum_ekip"], 19.0)
+
+    def test_autoban(self):
+        """Kick'te bir kanalda atılan ban, ekibin diğer kanallarına izin veren üyenin yetkisiyle yayılır.
+
+        Kapalı / önizleme / açık; bot banları, kaynak kanal seçimi, süreli banlar, döngü engeli ve fren.
+        """
+        sahip, mod, izleyici = self.login(80), self.login(84), self.login(85)
+        _, team, _ = call(self.base, "POST", "/teams", sahip, {"name": "Oto"})
+        tid = team["id"]
+        for slug in ("kanal-bir", "kanal-iki", "kanal-uc"):
+            self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels", sahip, {"slug": slug})[0], 200)
+        code = call(self.base, "GET", f"/teams/{tid}", sahip)[1]["invite_code"]
+        call(self.base, "POST", "/teams/join", mod, {"invite_code": code})
+        self.assertEqual(call(self.base, "POST", f"/teams/{tid}/settings", sahip, {"join_role": "viewer"})[0], 200)
+        call(self.base, "POST", f"/teams/{tid}/invite", sahip)
+        code = call(self.base, "GET", f"/teams/{tid}", sahip)[1]["invite_code"]
+        call(self.base, "POST", "/teams/join", izleyici, {"invite_code": code})
+        settings = lambda token, body: call(self.base, "POST", f"/teams/{tid}/settings", token, body)[0]
+        info = lambda: call(self.base, "GET", f"/teams/{tid}", sahip)[1]
+
+        def ban_event(channel, target, eid, moderator=(555, "dis-mod"), expires=None, reason="spam", bot=False):
+            mod_obj = {"user_id": moderator[0], "username": moderator[1]}
+            if bot:
+                mod_obj["identity"] = {"badges": [{"text": "Bot", "type": "bot"}]}
+            return self.webhook("moderation.banned", {
+                "broadcaster": {"user_id": channel, "username": USERS[channel]},
+                "moderator": mod_obj,
+                "banned_user": {"user_id": target, "username": USERS[target]},
+                "metadata": {"reason": reason, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                             "expires_at": expires}}, eid)
+
+        def drain():
+            self.assertTrue(app.flush_events())
+            while app.process_autoban():
+                pass
+
+        def jobs(status=None):
+            db = app.connect()
+            try:
+                sql = "SELECT target_id, status, detail FROM autoban_jobs WHERE team_id = ?"
+                args = [tid]
+                if status:
+                    sql += " AND status = ?"
+                    args.append(status)
+                return [tuple(r) for r in db.execute(sql + " ORDER BY id", args)]
+            finally:
+                db.close()
+
+        # Yetkiler: yalnızca sahip ayar değiştirir; izleyici izin veremez; geçersiz değerler reddedilir.
+        self.assertEqual(settings(mod, {"autoban_mode": "on"}), 403)
+        self.assertEqual(settings(sahip, {"autoban_mode": "acik"}), 400)
+        self.assertEqual(settings(sahip, {"autoban_sources": ["kanal-bir"]}), 400)
+        self.assertEqual(call(self.base, "POST", f"/teams/{tid}/autoban-lend", izleyici, {"lend": True})[0], 403)
+        self.assertEqual(call(self.base, "GET", f"/teams/{tid}/autoban/preview", izleyici)[0], 403)
+        self.assertEqual((info()["autoban_mode"], info()["autoban_helpers"]), ("off", 0))
+
+        app.PUBLIC_KEY.update(key=None, fetched=0)
+        app.CFG["collect_events"] = True
+        try:
+            # Kapalıyken hiçbir şey kaydedilmez.
+            self.assertEqual(ban_event(81, 86, "o0"), 200)
+            drain()
+            self.assertEqual(jobs(), [])
+
+            # Önizleme: kaydedilir, Kick'e hiçbir istek gitmez; listede hangi kanallara yayılacağı görünür.
+            self.assertEqual(settings(sahip, {"autoban_mode": "preview"}), 200)
+            self.assertEqual(ban_event(81, 86, "o1"), 200)
+            drain()
+            self.assertEqual(jobs(), [(86, "preview", "")])
+            self.assertFalse({(80, 86), (82, 86), (83, 86)} & BANNED)
+            self.assertEqual(info()["autoban_preview_7d"], 1)
+            item = call(self.base, "GET", f"/teams/{tid}/autoban/preview", mod)[1]["items"][0]
+            self.assertEqual((item["target_name"], item["source"], item["moderator"], item["channels"]),
+                             ("hedef-oto-1", "kanal-bir", "dis-mod", ["kanal-iki", "kanal-uc", "sahip-oto"]))
+
+            # Bot ve araç banları varsayılan olarak yayılmaz (Kick bot rozeti ya da bilinen araç gerekçesi).
+            self.assertEqual(ban_event(81, 89, "o2", bot=True), 200)
+            self.assertEqual(ban_event(81, 89, "o3", moderator=(556, "MissXss")), 200)
+            self.assertEqual(ban_event(81, 89, "o4", reason="Cross-Ban. Automated by Mo'Kick."), 200)
+            drain()
+            self.assertEqual(len(jobs()), 1)
+
+            # Tek tıkla açma: sahip açarken kendi yetkisinin kullanılmasına da izin verir.
+            self.assertEqual(settings(sahip, {"autoban_mode": "on", "lend_self": True}), 200)
+            self.assertEqual((info()["autoban_mode"], info()["autoban_lend"], info()["autoban_helpers"]), ("on", True, 1))
+
+            # Ekipte olmayan bir moderatörün (dis-mod) banı varsayılan olarak yayılmaz, yalnızca listelenir.
+            # Ayarı yalnızca sahip açabilir; açılınca yayılır.
+            self.assertFalse(info()["autoban_outsiders"])
+            self.assertEqual(ban_event(81, 87, "o5a"), 200)
+            drain()
+            self.assertEqual(jobs()[-1][:2], (87, "preview"))
+            self.assertFalse({(80, 87), (82, 87), (83, 87)} & BANNED)
+            self.assertEqual(settings(mod, {"autoban_outsiders": True}), 403)
+            self.assertEqual(settings(sahip, {"autoban_outsiders": "evet"}), 400)
+            self.assertEqual(settings(sahip, {"autoban_outsiders": True}), 200)
+            self.assertTrue(info()["autoban_outsiders"])
+            self.assertEqual(ban_event(81, 87, "o5"), 200)
+            drain()
+            self.assertEqual(jobs()[-1][:2], (87, "done"))
+            self.assertTrue({(80, 87), (82, 87), (83, 87)} <= BANNED)
+            self.assertNotIn((81, 87), BANNED)     # kaynakta Kick zaten banladı; yeniden istek gitmez
+            ban = next(b for b in call(self.base, "GET", f"/teams/{tid}/bans", sahip)[1]["bans"]
+                       if b["target_name"] == "hedef-oto-2")
+            self.assertEqual(ban["auto_source"], "kanal-bir")
+            self.assertTrue(ban["reason"].startswith("Çapraz ban (kanal-bir, dis-mod): spam"))
+            self.assertEqual({r["slug"]: r["status"] for r in ban["results"]},
+                             {"sahip-oto": "ok", "kanal-bir": "ok", "kanal-iki": "ok", "kanal-uc": "ok"})
+
+            # Döngü engeli: Magnetosphere'in attığı ban Kick'ten geri gelir, yeniden yayılmaz.
+            count = len(jobs())
+            self.assertEqual(ban_event(82, 87, "o6", moderator=(80, "sahip-oto")), 200)
+            drain()
+            self.assertEqual(len(jobs()), count)
+
+            # Süreli uzaklaştırma varsayılan olarak yayılmaz; ayar açılınca süresiyle yayılır.
+            later = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 600))
+            self.assertEqual(ban_event(81, 88, "o7", expires=later), 200)
+            drain()
+            self.assertEqual(len(jobs()), count)
+            self.assertEqual(settings(sahip, {"autoban_timeouts": True}), 200)
+            self.assertEqual(ban_event(81, 88, "o8", expires=later), 200)
+            drain()
+            self.assertEqual(jobs()[-1][:2], (88, "done"))
+            timed = next(b for b in call(self.base, "GET", f"/teams/{tid}/bans", sahip)[1]["bans"]
+                         if b["target_name"] == "hedef-oto-3")
+            self.assertEqual(timed["duration"], 10)
+
+            # Kaynak kanal seçimi: yalnızca seçilen kanallardaki banlar yayılır.
+            self.assertEqual(settings(sahip, {"autoban_sources": [82]}), 200)
+            self.assertEqual(info()["autoban_sources"], [82])
+            count = len(jobs())
+            self.assertEqual(ban_event(81, 89, "o9"), 200)
+            drain()
+            self.assertEqual(len(jobs()), count)
+            self.assertEqual(settings(sahip, {"autoban_sources": None}), 200)
+
+            # Banı ekipteki bir mod attı ama otomatik banlarda yetkisini açmadı: onun adına iş yapılmaz,
+            # yayma yalnızca izin veren üyenin (sahip) yetkisiyle olur ve kayıt onun adına düşer.
+            self.assertEqual(ban_event(81, 89, "o9b", moderator=(84, "mod-oto")), 200)
+            drain()
+            self.assertEqual(jobs()[-1][:2], (89, "done"))
+            by_mod = next(b for b in call(self.base, "GET", f"/teams/{tid}/bans", sahip)[1]["bans"]
+                          if b["target_name"] == "hedef-oto-4")
+            self.assertEqual(by_mod["created_by_id"], 80)
+
+            # Ekip üyesi banlanamaz (korunur).
+            self.assertEqual(ban_event(81, 84, "o10"), 200)
+            drain()
+            self.assertEqual(jobs()[-1][:2], (84, "skipped"))
+
+            # Fren: tek bir moderatörden kısa sürede çok ban gelirse yayma önizlemeye döner, uyarı görünür.
+            limit = app.AUTOBAN_MOD_BURST
+            db = app.connect()     # fren aynı moderatörün (dis-mod) son 5 dakikadaki işlerini sayar
+            from_mod = db.execute("SELECT COUNT(*) FROM autoban_jobs WHERE team_id = ? AND moderator_id = 555 "
+                                  "AND status != 'preview'", (tid,)).fetchone()[0]
+            db.close()
+            app.AUTOBAN_MOD_BURST = from_mod + 1
+            try:
+                self.assertEqual(ban_event(81, 89, "o11"), 200)
+                self.assertEqual(ban_event(81, 95, "o12"), 200)
+                drain()
+            finally:
+                app.AUTOBAN_MOD_BURST = limit
+            state = info()
+            self.assertEqual(state["autoban_mode"], "preview")
+            self.assertTrue(state["autoban_paused_at"])
+            self.assertEqual(jobs()[-1][:2], (95, "preview"))
+            self.assertNotIn((82, 95), BANNED)
+            self.assertEqual(settings(sahip, {"autoban_mode": "on"}), 200)
+            self.assertIsNone(info()["autoban_paused_at"])
+
+            # Olay toplamayı kapatmak otomatik çapraz banı da kapatır.
+            self.assertEqual(settings(sahip, {"collect": False}), 200)
+            self.assertEqual(info()["autoban_mode"], "off")
+        finally:
+            app.CFG["collect_events"] = False
+            call(self.base, "DELETE", f"/teams/{tid}", sahip)
+            app.flush_events()
+            db = app.connect()
+            db.execute("DELETE FROM channel_bans WHERE broadcaster_id IN (80, 81, 82, 83)")
+            db.close()
+            for key in [k for k in BANNED if k[0] in (80, 81, 82, 83)]:
+                BANNED.discard(key)
 
     def test_locked_database_keeps_events(self):
         """Veritabanı kilitliyken gelen olaylar hemen kabul edilir ve kilit kalkınca eksiksiz yazılır."""

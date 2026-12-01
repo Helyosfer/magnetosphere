@@ -52,7 +52,9 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // Yeni kuran kişi politikanın güncel halini mağazada görmüştür; "güncellendi" notu ona gösterilmez.
-  if (reason === "install") await chrome.storage.local.set({ policySeen: POLICY_VERSION });
+  if (reason === "install") {
+    await chrome.storage.local.set({ policySeen: POLICY_VERSION, notesSeen: chrome.runtime.getManifest().version });
+  }
   await loadLang();
   chrome.contextMenus.create({
     id: "crossban",

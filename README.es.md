@@ -436,12 +436,9 @@ se mide es público para todos en este archivo.
   comparte el código solo con personas de confianza o haz que los nuevos empiecen como espectadores.
 - El límite de solicitudes es por cuenta y se mantiene en memoria; contra las solicitudes sin sesión, pon además
   un límite en el proxy inverso.
-- Si la transferencia de propiedad y la salida del equipo del miembro que la recibiría ocurren exactamente al
-  mismo tiempo, el equipo puede quedarse sin dueño. Si la eliminación de una cuenta y la llegada de un nuevo
-  miembro al equipo ocurren al mismo tiempo, el equipo puede eliminarse sin aviso. Ambos casos requieren un
-  intervalo de tiempo muy estrecho; está previsto corregirlos.
-- Si `TOKEN_ENCRYPTION_KEY` está vacía, el servidor solo escribe una advertencia y guarda los tokens en texto
-  plano. En un servidor público, define siempre la clave.
+- Si `TOKEN_ENCRYPTION_KEY` está vacía, un servidor local de prueba solo escribe una advertencia y guarda los
+  tokens en texto plano. Si `PUBLIC_URL` no es una dirección localhost, el servidor no arranca sin la clave;
+  con `ALLOW_PLAINTEXT_TOKENS=1` se ejecuta sin cifrado a propósito.
 
 ### Auditoría independiente (octubre de 2026)
 

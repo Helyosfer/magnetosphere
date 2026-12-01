@@ -278,7 +278,9 @@ select.small { width: auto; padding-block: 3px; padding-inline: 8px 26px; font-s
 li .you { color: var(--muted); font-size: 12px; }
 #team-leave { margin-top: 10px; }
 /* Ayarlar: açıkken giriş ve uygulama görünümleri gizlenir, kapanınca oldukları gibi geri gelir */
-body.settings-open #login-view, body.settings-open #app-view { display: none !important; }
+body.settings-open #login-view, body.settings-open #app-view,
+body.inbox-open #login-view, body.inbox-open #app-view, body.inbox-open #settings-view,
+body.inbox-open #announce { display: none !important; }
 #settings-view { padding-top: 12px; }
 .view-title { margin: 0; font-size: 15px; }
 .settings-links { margin: 0; padding: 0; list-style: none; }
@@ -467,3 +469,61 @@ dialog p { margin-bottom: 14px; font-size: 14px; overflow-wrap: anywhere; }
   button:active:not(:disabled) { transform: none; }
   .queue.active .bar > div::after { display: none; }
 }
+
+/* Otomatik çapraz ban kartı */
+.autoban .segmented { margin-top: 8px; }
+.autoban #autoban-status { margin: 8px 0 0; color: var(--text); }
+.autoban #autoban-status.warn-text { color: var(--warn); }
+.autoban #autoban-preview-show { margin-top: 6px; }
+.autoban-list { margin: 8px 0 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; }
+.autoban-list li { display: flex; flex-direction: column; padding: 6px 0; border-top: 1px solid var(--line); }
+.autoban-list .name { font-weight: 600; }
+.autoban details .switch, .autoban details p { margin-top: 8px; }
+.autoban-sources { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.autoban-sources .switch { margin-top: 0; }
+.autoban input:disabled + span { color: var(--muted); }
+
+/* Başlık: uzun kullanıcı adı zili ve dişliyi dışarı itmesin */
+#who { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user { min-width: 0; }
+.top-end { min-width: 0; }
+/* Okunmamış noktası: zilin köşesinde ve sekme adının yanında */
+.bell { position: relative; }
+.pip { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.bell .pip { position: absolute; top: 2px; inset-inline-end: 2px; box-shadow: 0 0 0 2px var(--bg); }
+.pip.inline { display: inline-block; margin-inline-start: 6px; vertical-align: 1px; }
+.pip[hidden] { display: none; }
+/* Kritik duyuru şeridi: politika notuyla aynı ölçüler, uyarı renginde */
+.announce {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin-bottom: 12px; padding: 7px 11px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
+  background: rgba(255, 180, 84, .08); border: 1px solid rgba(255, 180, 84, .35); color: var(--text);
+}
+.announce[hidden] { display: none; }
+.announce > .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--warn); }
+.announce span { flex: 1; min-width: 0; }
+.announce a { color: var(--accent-2); white-space: nowrap; }
+/* Deneysel etiketi */
+.tag.beta { margin-inline-start: 6px; background: rgba(66, 200, 255, .14); color: var(--accent-2); }
+h3 .tag.beta { font-size: 10.5px; }
+.beta-note { margin: 0; padding: 6px 9px; border-radius: 8px; background: var(--raised); color: var(--muted); }
+/* Ayarlar > Hesap: çıkış satırı */
+.account-row { align-items: center; margin-bottom: 8px; }
+.account-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; }
+/* Bildirimler ekranı */
+.inbox-item { display: flex; flex-direction: column; gap: 4px; padding: 11px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.inbox-item.critical { background: rgba(255, 180, 84, .08); border-color: rgba(255, 180, 84, .35); }
+.inbox-meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.inbox-meta .pip { margin-inline-start: auto; }
+.tag.crit { background: rgba(255, 180, 84, .16); color: var(--warn); }
+.tag.ver { background: rgba(92, 242, 165, .12); color: var(--accent); }
+.tag.info { background: var(--raised); color: var(--muted); }
+.inbox-item p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.inbox-item a { color: var(--accent-2); font-size: 12px; font-weight: 600; text-decoration: none; }
+.note-items { margin: 2px 0 0; }
+/* Genel li kuralı (yatay, ortalı) yerine: başlık üstte, açıklama altta, sola dayalı; çizgiler diğer listelerle aynı */
+.note-items li { flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 0; text-align: start; }
+.note-items li:first-child { padding-top: 4px; }
+.note-items li:last-child { padding-bottom: 0; }
+.note-items strong { font-size: 12.5px; }
+.note-items span { color: var(--muted); font-size: 12px; line-height: 1.45; }

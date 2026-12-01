@@ -1,0 +1,53 @@
+{
+ "_aciklama": "Örnek liste. Gerçek liste depoda değildir; ON_SUZGEC_KURALLARI ile ya da server/on_suzgec_kurallar.json adıyla verilir. Her öğe büyük-küçük harf duyarsız bir düzenli ifade parçasıdır; metin önce sadeleştirilir (küçük harf, Türkçe harfler Latin, Kiril benzerleri Latin, tekrar eden harfler tekil).",
+ "gruplar": {
+  "spam": [
+   "bet\\b",
+   "bahis",
+   "casino",
+   "bonus",
+   "promo",
+   "discord",
+   "telegram",
+   "dm\\b",
+   "ucretsiz",
+   "free\\b"
+  ],
+  "hakaret": [
+   "aptal",
+   "salak",
+   "idiot",
+   "stupid",
+   "loser"
+  ],
+  "tehdit": [
+   "\\bdie\\b",
+   "kill\\s*(?:you|u)"
+  ],
+  "nefret": [
+   "nazi"
+  ],
+  "cinsel": [
+   "porn",
+   "nude"
+  ],
+  "kufur": [
+   "amk",
+   "fuck",
+   "shit",
+   "wtf"
+  ]
+ },
+ "sikisik_spam": [
+  "casinobonus"
+ ],
+ "hedef": [
+  "@kullanici",
+  "<kullanici>",
+  "<kanal>",
+  "sen\\b",
+  "senin",
+  "you\\b",
+  "your\\b"
+ ]
+}

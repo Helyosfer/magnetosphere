@@ -24,6 +24,9 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import davranis
+import karma
+import on_suzgec
 from i18n import LANGS, localize, localize_payload, pick_lang
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -70,9 +73,14 @@ CFG = {
     "collect_events": os.environ.get("COLLECT_EVENTS", "") == "1",
     # Sohbet mesajlarının saklandığı gün sayısı; kullanıcı özetleri ve ban olayları kalır.
     "chat_retention_days": int(os.environ.get("CHAT_RETENTION_DAYS", "14")),
+    # Karma moderasyon (kod ön süzgeci + Haiku 5.5). "golge": şüpheli mesajlar puanlanıp yalnızca kaydedilir,
+    # kimse banlanmaz ve moderatöre bir şey gösterilmez. Boş: kapalı. Anahtar MAGNETOSPHERE_HAIKU_KEY'den okunur.
+    "karma": os.environ.get("KARMA_MODU", ""),
+    # Haiku'ya bir günde (UTC) harcanabilecek en fazla tutar; aşılırsa adaylar puanlanmadan atlanır.
+    "karma_gunluk_dolar": float(os.environ.get("KARMA_GUNLUK_DOLAR", "0.50")),
 }
 
-VERSION = "0.15.4"
+VERSION = "0.16.0"
 SCOPES = "user:read channel:read moderation:ban"
 # Chrome'un getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
 REDIRECT_RE = re.compile(r"https://([a-p]{32})\.chromiumapp\.org/[A-Za-z0-9._~/-]*")
@@ -263,6 +271,67 @@ CREATE TABLE IF NOT EXISTS sample_state (
     key TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 );
+-- Günlük toplam sayılar (büyümeyi ölçmek için). Kişi, ekip ya da kanal bilgisi yok; ekip silinse de kalır.
+-- Akış sayıları (ban, yeni_ekip ...) gün içinde artar; "durum_" ile başlayanlar o günün son anlık değeridir.
+-- Otomatik çapraz ban: ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına uygulanır.
+CREATE TABLE IF NOT EXISTS autoban_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    team_id INTEGER NOT NULL REFERENCES teams(id),
+    event_id TEXT NOT NULL,          -- Kick-Event-Message-Id
+    broadcaster_id INTEGER NOT NULL, -- banın atıldığı kanal
+    target_id INTEGER NOT NULL,
+    target_name TEXT NOT NULL,
+    moderator_id INTEGER,
+    moderator_name TEXT,
+    reason TEXT NOT NULL,
+    duration INTEGER,                -- dakika; NULL = kalıcı
+    created_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',  -- preview | pending | working | done | skipped | failed
+    tool INTEGER NOT NULL DEFAULT 0, -- 1: banı bir bot ya da otomatik araç attı
+    detail TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    retry_at INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (team_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS autoban_pending ON autoban_jobs (status, retry_at);
+-- Panelde gösterilen duyurular (tools/duyuru.py ile eklenir). kritik: panelin üstünde de çıkar; normal: yalnızca
+-- bildirimler ekranında. Metinler dil koduna göre JSON; panel kendi dilini, yoksa İngilizceyi, yoksa Türkçeyi seçer.
+CREATE TABLE IF NOT EXISTS announcements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    level TEXT NOT NULL DEFAULT 'normal',   -- normal | kritik
+    texts TEXT NOT NULL,                     -- JSON: {"tr": "...", "en": "..."}
+    link TEXT,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL
+);
+-- Karma moderasyon gölge kaydı: ön süzgecin aday yaptığı mesajlar ve Haiku'nun etiketleri. Metin burada tutulmaz
+-- (chat_messages'tan okunur); kayıt, mesajla aynı sürede silinir.
+CREATE TABLE IF NOT EXISTS karma_kayit (
+    message_id TEXT PRIMARY KEY,
+    broadcaster_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    nth INTEGER NOT NULL,            -- kişinin o kanaldaki kaçıncı mesajı
+    gruplar TEXT NOT NULL,           -- JSON: ön süzgecin bulduğu gruplar
+    sinyaller TEXT NOT NULL,         -- JSON: davranış sinyalleri
+    durum TEXT NOT NULL DEFAULT 'aday',   -- aday / tamam / atlandi
+    etiketler TEXT,                  -- JSON: Haiku'nun süzgeçle eşleşen etiketleri
+    guven INTEGER,
+    gerekce TEXT
+);
+CREATE INDEX IF NOT EXISTS karma_bekleyen ON karma_kayit (durum, created_at);
+CREATE TABLE IF NOT EXISTS karma_harcama (
+    day TEXT PRIMARY KEY,            -- YYYY-AA-GG (UTC)
+    dolar REAL NOT NULL DEFAULT 0,
+    istek INTEGER NOT NULL DEFAULT 0,
+    mesaj INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS daily_stats (
+    day TEXT NOT NULL,               -- YYYY-AA-GG (UTC)
+    metric TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (day, metric)
+);
 """
 
 
@@ -311,6 +380,21 @@ def init_db():
     # Sohbet olaylarının toplanması ekip başına kapatılabilir; açık başlar.
     if "collect" not in [c["name"] for c in db.execute("PRAGMA table_info(teams)")]:
         db.execute("ALTER TABLE teams ADD COLUMN collect INTEGER NOT NULL DEFAULT 1")
+    # Otomatik çapraz ban: ekip sahibi açar (kapalı başlar); üye kendi yetkisinin kullanılmasına izin verir.
+    team_columns = [c["name"] for c in db.execute("PRAGMA table_info(teams)")]
+    if "autoban" not in team_columns:
+        db.execute("ALTER TABLE teams ADD COLUMN autoban INTEGER NOT NULL DEFAULT 0")   # 0 kapalı, 1 önizleme, 2 açık
+        db.execute("ALTER TABLE teams ADD COLUMN autoban_timeouts INTEGER NOT NULL DEFAULT 0")
+        db.execute("ALTER TABLE teams ADD COLUMN autoban_paused_at INTEGER")   # fren devreye girdi (önizlemeye dönüldü)
+        db.execute("ALTER TABLE teams ADD COLUMN autoban_bots INTEGER NOT NULL DEFAULT 0")
+        db.execute("ALTER TABLE teams ADD COLUMN autoban_sources TEXT")   # JSON kanal kimlikleri; NULL = hepsi
+    if "autoban_outsiders" not in [c["name"] for c in db.execute("PRAGMA table_info(teams)")]:
+        # 0: yalnızca ekip üyesi (izleyici olmayan) moderatörlerin banları yayılır; diğerleri önizleme listesine düşer.
+        db.execute("ALTER TABLE teams ADD COLUMN autoban_outsiders INTEGER NOT NULL DEFAULT 0")
+    if "autoban_lend" not in [c["name"] for c in db.execute("PRAGMA table_info(members)")]:
+        db.execute("ALTER TABLE members ADD COLUMN autoban_lend INTEGER NOT NULL DEFAULT 0")
+    if "auto_source" not in [c["name"] for c in db.execute("PRAGMA table_info(bans)")]:
+        db.execute("ALTER TABLE bans ADD COLUMN auto_source TEXT")
     for team in db.execute("SELECT id, invite_code, invite_hash FROM teams").fetchall():
         code = unseal(team["invite_code"])
         if code and (not team["invite_hash"] or (fernet() and not team["invite_code"].startswith(SEALED))):
@@ -401,10 +485,13 @@ def forget_user(db, user_id):
 
 def forget_chatter(db, user_id):
     """Kick olaylarından bu kullanıcı hakkında tutulan her şeyi siler."""
-    for table in ("chat_messages", "chat_user_channels", "chat_users", "channel_bans"):
+    for table in ("chat_messages", "chat_user_channels", "chat_users", "channel_bans", "karma_kayit"):
         db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     # Banı bu kişi atmışsa kayıt kanalın geçmişi olarak kalır, ama banlayanın kimliği ve adı silinir.
     db.execute("UPDATE channel_bans SET moderator_id = NULL, moderator_name = NULL WHERE moderator_id = ?",
+               (user_id,))
+    db.execute("DELETE FROM autoban_jobs WHERE target_id = ?", (user_id,))
+    db.execute("UPDATE autoban_jobs SET moderator_id = NULL, moderator_name = NULL WHERE moderator_id = ?",
                (user_id,))
 
 
@@ -448,6 +535,49 @@ def transaction(db):
         waited, held = began - asked, time.monotonic() - began
         if waited > SLOW_LOCK or held > SLOW_LOCK:
             print(f"Veritabanı yavaş: yazma kilidi {waited:.1f} sn beklendi, {held:.1f} sn tutuldu")
+
+
+def stat_day(now=None):
+    return time.strftime("%Y-%m-%d", time.gmtime(now or time.time()))
+
+
+def bump(db, metric, n=1):
+    """Bugünün sayacını artırır."""
+    if n:
+        db.execute("INSERT INTO daily_stats (day, metric, value) VALUES (?,?,?) ON CONFLICT(day, metric) "
+                   "DO UPDATE SET value = value + excluded.value", (stat_day(), metric, n))
+
+
+def snapshot_stats(db, now=None):
+    """Bugünün anlık durum değerlerini yazar (saatte bir; günün son değeri kalır)."""
+    now = int(now or time.time())
+    week = now - 7 * 86400
+    values = {
+        "durum_kullanici": "SELECT COUNT(*) FROM users WHERE id != 0",
+        "durum_ekip": "SELECT COUNT(*) FROM teams",
+        "durum_cok_uyeli_ekip": "SELECT COUNT(*) FROM (SELECT team_id FROM members GROUP BY team_id HAVING COUNT(*) > 1)",
+        "durum_kanal": "SELECT COUNT(DISTINCT broadcaster_id) FROM channels",
+        "durum_aktif_kullanici_7g": f"SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_used > {week}",
+        "durum_ban_atan_ekip_7g": f"SELECT COUNT(DISTINCT team_id) FROM bans WHERE created_at > {week}",
+        "durum_kayitli_ban": "SELECT COUNT(*) FROM bans",
+    }
+    day = stat_day(now)
+    with transaction(db):
+        for metric, sql in values.items():
+            db.execute("INSERT INTO daily_stats (day, metric, value) VALUES (?,?,?) ON CONFLICT(day, metric) "
+                       "DO UPDATE SET value = excluded.value", (day, metric, db.execute(sql).fetchone()[0]))
+
+
+def stats_worker():
+    while True:
+        db = connect()
+        try:
+            snapshot_stats(db)
+        except Exception as e:  # işçi hiçbir koşulda durmamalı
+            print(f"İstatistik işçisi hatası: {e!r}")
+        finally:
+            db.close()
+        time.sleep(3600)
 
 
 # ---------------------------------------------------------------- Kick API
@@ -538,6 +668,8 @@ def http(method, url, token=None, form=None, body=None):
 
 def store_tokens(db, user_id, name, tokens):
     expires_at = int(time.time()) + int(tokens.get("expires_in", 3600))
+    if not db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
+        bump(db, "yeni_kullanici")
     db.execute(
         "INSERT INTO users (id, name, access_token, refresh_token, expires_at) VALUES (?,?,?,?,?) "
         "ON CONFLICT(id) DO UPDATE SET name=excluded.name, access_token=excluded.access_token, "
@@ -609,13 +741,18 @@ def lookup_channel(db, actor, name):
     return found[slug], slug
 
 
-def channel_candidates(db, team_id, actor, channel):
+def channel_candidates(db, team_id, actor, channel, helpers=None):
     """Bir kanalda denenecek (token, yetki türü, kullanıcı adı) listesi.
 
-    Önce işlemi yapan moderatör; olmazsa, ekipte olan ve yetkisini ekiple paylaşmayı açmış yayıncı.
+    Elle banda: önce işlemi yapan moderatör, olmazsa ekipte olan ve yetkisini ekiple paylaşmayı açmış yayıncı.
+    Otomatik çapraz banda (helpers verilir): yalnızca otomatik banlarda yetkisinin kullanılmasına izin veren
+    üyeler. Yayıncının elle ekip banları için verdiği izin otomatik banda kullanılmaz.
     """
     users = [(actor, "broadcaster" if actor["id"] == channel["broadcaster_id"] else "mod")]
-    if actor["id"] != channel["broadcaster_id"]:
+    for helper in helpers or ():
+        if helper["id"] not in {u["id"] for u, _ in users}:
+            users.append((helper, "broadcaster" if helper["id"] == channel["broadcaster_id"] else "mod"))
+    if helpers is None and channel["broadcaster_id"] not in {u["id"] for u, _ in users}:
         owner = db.execute(
             "SELECT u.* FROM users u JOIN members m ON m.user_id = u.id "
             "WHERE u.id = ? AND m.team_id = ? AND m.lend = 1", (channel["broadcaster_id"], team_id)).fetchone()
@@ -663,7 +800,7 @@ def team_channel_ids(db, team_id):
         "SELECT broadcaster_id FROM channels WHERE team_id = ?", (team_id,))}
 
 
-def apply_ban(db, ban, actor, unban=False, only_unfinished=False, everywhere=False, only=None):
+def apply_ban(db, ban, actor, unban=False, only_unfinished=False, everywhere=False, only=None, helpers=None):
     """everywhere: ban kaldırılırken kayıtta tutmamış kanallar da denenir (ban Kick'te elle atılmış olabilir).
 
     only: yalnızca bu kanal kimlikleri denenir. Kapsamı olan bir ban, kapsamı dışındaki kanallara uygulanmaz.
@@ -690,7 +827,7 @@ def apply_ban(db, ban, actor, unban=False, only_unfinished=False, everywhere=Fal
                 body["duration"] = ban["duration"]
             if ban["reason"]:
                 body["reason"] = ban["reason"]
-        jobs.append((channel, channel_candidates(db, ban["team_id"], actor, channel), body))
+        jobs.append((channel, channel_candidates(db, ban["team_id"], actor, channel, helpers), body))
     if not jobs:
         return
     # Kanallara aynı anda istek atılır; veritabanına yalnızca bu iş parçacığı yazar.
@@ -732,6 +869,7 @@ def ban_json(db, ban):
         "created_at": ban["created_at"],
         "revoked_at": ban["revoked_at"],
         "external": bool(ban["external"]),
+        "auto_source": ban["auto_source"],
         "results": [{
             "broadcaster_id": c["broadcaster_id"],
             "slug": c["slug"],
@@ -825,7 +963,7 @@ def role_of(team, user_id, role):
 def team_for(req, team_id, need="viewer"):
     """Kullanıcının üyesi olduğu ekibi döndürür; rolü `need`in altındaysa 403."""
     team = req.db.execute(
-        "SELECT t.*, m.role, m.lend FROM teams t JOIN members m ON m.team_id = t.id "
+        "SELECT t.*, m.role, m.lend, m.autoban_lend FROM teams t JOIN members m ON m.team_id = t.id "
         "WHERE t.id = ? AND m.user_id = ?", (int(team_id), req.user["id"])).fetchone()
     if not team:
         raise ApiError(404, "Ekip bulunamadı")
@@ -920,6 +1058,20 @@ def health(req):
     return {"ok": True, "version": VERSION}
 
 
+ANNOUNCE_LEVELS = ("normal", "kritik")
+
+
+def announcements(req):
+    """Şu an geçerli duyurular (oturum gerekmez; kişiye özel bilgi içermez). En yeni önce."""
+    now = int(time.time())
+    rows = req.db.execute("SELECT id, level, texts, link, starts_at, ends_at FROM announcements "
+                          "WHERE starts_at <= ? AND ends_at > ? ORDER BY starts_at DESC, id DESC LIMIT 20",
+                          (now, now)).fetchall()
+    return {"announcements": [{"id": r["id"], "level": r["level"], "texts": json.loads(r["texts"]),
+                               "link": r["link"] if (r["link"] or "").startswith("https://") else None,
+                               "starts_at": r["starts_at"], "ends_at": r["ends_at"]} for r in rows]}
+
+
 def me(req):
     teams = req.db.execute(
         "SELECT t.id, t.name, t.owner_id, m.role FROM teams t JOIN members m ON m.team_id = t.id "
@@ -935,8 +1087,10 @@ def me(req):
 
 def delete_team(db, team_id):
     """Ekibi ve ona bağlı her kaydı siler; Kick'teki banlara dokunmaz. İşlemi (transaction) çağıran açar."""
+    bump(db, "silinen_ekip")
+    bump(db, "silinen_ban", db.execute("SELECT COUNT(*) FROM bans WHERE team_id = ?", (team_id,)).fetchone()[0])
     db.execute("DELETE FROM ban_results WHERE ban_id IN (SELECT id FROM bans WHERE team_id = ?)", (team_id,))
-    for table in ("bans", "queue", "channels", "members", "former_members"):
+    for table in ("bans", "queue", "autoban_jobs", "channels", "members", "former_members"):
         db.execute(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
     db.execute("DELETE FROM teams WHERE id = ?", (team_id,))
 
@@ -947,22 +1101,14 @@ def account_delete(req):
     Başkalarının da üyesi olduğu ekipler habersizce yok olmasın diye önce devir ya da silme istenir.
     """
     uid = req.user["id"]
-    shared = req.db.execute(
-        "SELECT name FROM teams t WHERE owner_id = ? AND "
-        "(SELECT COUNT(*) FROM members m WHERE m.team_id = t.id) > 1 ORDER BY name", (uid,)).fetchall()
-    if shared:
-        names = ", ".join(f'"{t["name"]}"' for t in shared)
-        raise ApiError(409, f"Önce şu ekiplerin sahipliğini devret ya da ekipleri sil: {names}")
-    # Başarısız olursa kullanıcı erişimi Kick ayarlarından da iptal edebilir; silme bundan etkilenmez,
-    # ama yanıt bunu bildirir (kick_revoked).
-    revoked = True
-    for kind in ("access_token", "refresh_token"):
-        token = unseal(req.user[kind])
-        if token:
-            params = {"token": token, "token_hint_type": kind}
-            status, _ = http("POST", CFG["kick_id"] + "/oauth/revoke?" + urllib.parse.urlencode(params), form=params)
-            revoked = revoked and 200 <= status < 300
     with transaction(req.db):
+        # Kontrol silmeyle aynı işlemde: bu sırada ekibe katılan biri olursa ekip habersiz silinmez.
+        shared = req.db.execute(
+            "SELECT name FROM teams t WHERE owner_id = ? AND "
+            "(SELECT COUNT(*) FROM members m WHERE m.team_id = t.id) > 1 ORDER BY name", (uid,)).fetchall()
+        if shared:
+            names = ", ".join(f'"{t["name"]}"' for t in shared)
+            raise ApiError(409, f"Önce şu ekiplerin sahipliğini devret ya da ekipleri sil: {names}")
         for team in req.db.execute("SELECT id FROM teams WHERE owner_id = ?", (uid,)).fetchall():
             delete_team(req.db, team["id"])
         # Hesapla birlikte "rolü düşürüldü / çıkarıldı" kaydı da silinir. Kişi aynı Kick hesabıyla yeniden
@@ -979,6 +1125,15 @@ def account_delete(req):
         req.db.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
         # Başka ekiplerin listesinde bu kullanıcının attığı banlar kalır, ama Kick kimliği kalmaz.
         forget_user(req.db, uid)
+    # Yetki, silme tamamlandıktan sonra geri alınır (tokenlar req.user'da). Başarısız olursa kullanıcı erişimi
+    # Kick ayarlarından da iptal edebilir; yanıt bunu bildirir (kick_revoked).
+    revoked = True
+    for kind in ("access_token", "refresh_token"):
+        token = unseal(req.user[kind])
+        if token:
+            params = {"token": token, "token_hint_type": kind}
+            status, _ = http("POST", CFG["kick_id"] + "/oauth/revoke?" + urllib.parse.urlencode(params), form=params)
+            revoked = revoked and 200 <= status < 300
     return {"kick_revoked": revoked}
 
 
@@ -992,6 +1147,7 @@ def team_create(req):
     if owned >= MAX_TEAMS_OWNED:
         raise ApiError(400, f"En fazla {MAX_TEAMS_OWNED} ekip kurabilirsin; kullanmadığın bir ekibi silip tekrar dene")
     code = secrets.token_urlsafe(9)
+    bump(req.db, "yeni_ekip")
     cur = req.db.execute("INSERT INTO teams (name, invite_code, invite_hash, owner_id) VALUES (?,?,?,?)",
                          (name, seal(code), invite_hash(code), req.user["id"]))
     # Yayıncı yetkisi paylaşımı kuran için de kapalı başlar; Ekip sekmesinden kendisi açar.
@@ -1018,7 +1174,8 @@ def invite_rotate(req, team_id):
 
 
 def team_update(req, team_id):
-    """Ekip ayarları: ad, davet koduyla katılanların başlangıç rolü ve sohbet olaylarının toplanması."""
+    """Ekip ayarları: ad, davet koduyla katılanların başlangıç rolü, sohbet olaylarının toplanması ve
+    otomatik çapraz ban. Yalnızca ekip sahibi değiştirir."""
     team = team_for(req, team_id, need="owner")
     if "name" in req.body:
         name = text_field(req.body, "name", "Ekip adı")[:60]
@@ -1033,6 +1190,36 @@ def team_update(req, team_id):
         if not isinstance(req.body["collect"], bool):
             raise ApiError(400, "Geçersiz istek")
         req.db.execute("UPDATE teams SET collect = ? WHERE id = ?", (int(req.body["collect"]), team["id"]))
+        if not req.body["collect"]:
+            # Olaylar gelmezse otomatik çapraz ban çalışamaz; ikisi birlikte kapanır.
+            req.db.execute("UPDATE teams SET autoban = 0 WHERE id = ?", (team["id"],))
+    if "autoban_mode" in req.body:
+        mode = AUTOBAN_MODES.get(req.body["autoban_mode"])
+        if mode is None:
+            raise ApiError(400, "Geçersiz istek")
+        # Çalışması için kanal olaylarının toplanması gerekir. Açık ya da önizlemeye almak frenin uyarısını siler.
+        req.db.execute("UPDATE teams SET autoban = ?, autoban_paused_at = NULL, collect = MAX(collect, ?) "
+                       "WHERE id = ?", (mode, int(mode > 0), team["id"]))
+        if mode == 2 and req.body.get("lend_self") is True:
+            # Tek tıkla açma: sahip, onay penceresinde kendi yetkisinin kullanılmasına da izin verdi.
+            req.db.execute("UPDATE members SET autoban_lend = 1 WHERE team_id = ? AND user_id = ?",
+                           (team["id"], req.user["id"]))
+    for key in ("autoban_timeouts", "autoban_bots", "autoban_outsiders"):
+        if key in req.body:
+            if not isinstance(req.body[key], bool):
+                raise ApiError(400, "Geçersiz istek")
+            req.db.execute(f"UPDATE teams SET {key} = ? WHERE id = ?", (int(req.body[key]), team["id"]))
+    if "autoban_sources" in req.body:
+        sources = req.body["autoban_sources"]
+        if sources is not None and (not isinstance(sources, list) or len(sources) > MAX_CHANNELS_PER_TEAM
+                                    or not all(isinstance(x, int) and not isinstance(x, bool) for x in sources)):
+            raise ApiError(400, "Geçersiz istek")
+        if sources is not None:      # yalnızca ekibin kanalları kaynak olabilir
+            own = {r[0] for r in req.db.execute("SELECT broadcaster_id FROM channels WHERE team_id = ?", (team["id"],))}
+            if not set(sources) <= own:
+                raise ApiError(400, "Geçersiz istek")
+        req.db.execute("UPDATE teams SET autoban_sources = ? WHERE id = ?",
+                       (None if sources is None else json.dumps(sorted(set(sources))), team["id"]))
     return {}
 
 
@@ -1058,8 +1245,16 @@ def team_join(req):
             role = former["role"]
         # Yayıncı yetkisi paylaşımı kapalı başlar: katılan kişi isterse Ekip sekmesinden kendisi açar.
         with transaction(req.db):
+            # Bu arada ekip silindiyse ya da kod yenilendiyse katılım olmaz.
+            if not req.db.execute("SELECT 1 FROM teams WHERE id = ? AND invite_hash = ?",
+                                  (team["id"], team["invite_hash"])).fetchone():
+                raise ApiError(404, "Davet kodu geçersiz")
+            if req.db.execute("SELECT 1 FROM members WHERE team_id = ? AND user_id = ?",
+                              (team["id"], req.user["id"])).fetchone():
+                return {"id": team["id"], "name": team["name"], "already": True}
             req.db.execute("INSERT INTO members (team_id, user_id, role, lend) VALUES (?,?,?,0)",
                            (team["id"], req.user["id"], role))
+            bump(req.db, "ekibe_katilim")
             req.db.execute("DELETE FROM former_members WHERE team_id = ? AND user_id = ?",
                            (team["id"], req.user["id"]))
         return {"id": team["id"], "name": team["name"], "already": False}
@@ -1082,7 +1277,7 @@ def invite_preview(req):
 def team_get(req, team_id):
     team = team_for(req, team_id)
     members = req.db.execute(
-        "SELECT u.id, u.name, m.role, m.lend FROM users u JOIN members m ON m.user_id = u.id "
+        "SELECT u.id, u.name, m.role, m.lend, m.autoban_lend FROM users u JOIN members m ON m.user_id = u.id "
         "WHERE m.team_id = ? ORDER BY u.name", (team["id"],)).fetchall()
     member_ids = {m["id"] for m in members}
     lenders = {m["id"] for m in members if m["lend"]}
@@ -1096,10 +1291,23 @@ def team_get(req, team_id):
         "lend": bool(team["lend"]),
         "join_role": team["join_role"],
         "collect": bool(team["collect"]),
+        "autoban_mode": AUTOBAN_MODE_NAMES[team["autoban"]],
+        "autoban_timeouts": bool(team["autoban_timeouts"]),
+        "autoban_bots": bool(team["autoban_bots"]),
+        "autoban_outsiders": bool(team["autoban_outsiders"]),
+        "autoban_sources": json.loads(team["autoban_sources"]) if team["autoban_sources"] else None,
+        "autoban_paused_at": team["autoban_paused_at"],
+        "autoban_preview_7d": req.db.execute(
+            "SELECT COUNT(*) FROM autoban_jobs WHERE team_id = ? AND status = 'preview' AND created_at > ?",
+            (team["id"], int(time.time()) - 7 * 86400)).fetchone()[0],
+        "autoban_lend": bool(team["autoban_lend"]),
+        # Yetkisinin otomatik çapraz banda kullanılmasına izin veren üye sayısı (kimler olduğu üye listesinde).
+        "autoban_helpers": sum(1 for m in members if m["autoban_lend"]),
         # Davet kodu ban yetkisi dağıtır; yalnızca onu yönetebilenler görür.
         "invite_code": unseal(team["invite_code"]) if ROLES[req.role] >= ROLES["admin"] else "",
         "members": [{"id": m["id"], "name": m["name"], "owner": m["id"] == team["owner_id"],
-                     "role": role_of(team, m["id"], m["role"])} for m in members],
+                     "role": role_of(team, m["id"], m["role"]), "autoban": bool(m["autoban_lend"])}
+                    for m in members],
         # broadcaster_joined: kanalın yayıncısı ekipte ve yetkisini paylaşıyor (ban onun yetkisiyle de tutar).
         "channels": [{"broadcaster_id": c["broadcaster_id"], "slug": c["slug"],
                       "broadcaster_joined": c["broadcaster_id"] in lenders,
@@ -1118,6 +1326,39 @@ def member_lend(req, team_id):
     return {"lend": lend}
 
 
+def autoban_preview(req, team_id):
+    """Önizlemede kaydedilenler: açık olsaydı hangi ban hangi kanallara yayılacaktı (son 7 gün, en yeni önce)."""
+    team = team_for(req, team_id, need="mod")
+    slugs = {r["broadcaster_id"]: r["slug"] for r in req.db.execute(
+        "SELECT broadcaster_id, slug FROM channels WHERE team_id = ?", (team["id"],))}
+    rows = req.db.execute(
+        "SELECT * FROM autoban_jobs WHERE team_id = ? AND status = 'preview' AND created_at > ? "
+        "ORDER BY id DESC LIMIT 100", (team["id"], int(time.time()) - 7 * 86400)).fetchall()
+    return {"items": [{
+        "target_name": r["target_name"],
+        "source": slugs.get(r["broadcaster_id"], ""),
+        "moderator": r["moderator_name"] or "",
+        "reason": r["reason"],
+        "duration": r["duration"],
+        "created_at": r["created_at"],
+        "channels": sorted(v for k, v in slugs.items() if k != r["broadcaster_id"]),
+    } for r in rows]}
+
+
+def member_autoban(req, team_id):
+    """Üyenin, otomatik çapraz banlarda kendi Kick moderatör yetkisinin kullanılmasına izin vermesi.
+
+    Yalnızca kendisi değiştirebilir; izleyiciler ban atamadığı için açamaz.
+    """
+    team = team_for(req, team_id, need="mod")
+    lend = req.body.get("lend")
+    if not isinstance(lend, bool):
+        raise ApiError(400, "Geçersiz istek")
+    req.db.execute("UPDATE members SET autoban_lend = ? WHERE team_id = ? AND user_id = ?",
+                   (int(lend), team["id"], req.user["id"]))
+    return {"lend": lend}
+
+
 def member_role(req, team_id, user_id):
     """Üyenin rolünü değiştirir; rol "owner" ise sahipliği ona devreder (eski sahip yönetici olur)."""
     team = team_for(req, team_id, need="owner")
@@ -1128,21 +1369,33 @@ def member_role(req, team_id, user_id):
                           (team["id"], user_id)).fetchone():
         raise ApiError(404, "Üye bulunamadı")
     if role == "owner":
-        owned = req.db.execute("SELECT COUNT(*) FROM teams WHERE owner_id = ?", (user_id,)).fetchone()[0]
-        if owned >= MAX_TEAMS_OWNED:
-            raise ApiError(400, "Bu üye daha fazla ekibin sahibi olamaz")
         with transaction(req.db):
+            # Kontroller devirle aynı işlemde: devralacak üye bu arada ayrıldıysa ekip sahipsiz kalmaz.
+            if not req.db.execute("SELECT 1 FROM members WHERE team_id = ? AND user_id = ?",
+                                  (team["id"], user_id)).fetchone():
+                raise ApiError(404, "Üye bulunamadı")
+            if req.db.execute("SELECT owner_id FROM teams WHERE id = ?", (team["id"],)).fetchone()[0] != req.user["id"]:
+                raise ApiError(403, "Bunu yalnızca ekip sahibi yapabilir")
+            owned = req.db.execute("SELECT COUNT(*) FROM teams WHERE owner_id = ?", (user_id,)).fetchone()[0]
+            if owned >= MAX_TEAMS_OWNED:
+                raise ApiError(400, "Bu üye daha fazla ekibin sahibi olamaz")
             req.db.execute("UPDATE teams SET owner_id = ? WHERE id = ?", (user_id, team["id"]))
             req.db.execute("UPDATE members SET role = 'owner' WHERE team_id = ? AND user_id = ?",
                            (team["id"], user_id))
             req.db.execute("UPDATE members SET role = 'admin' WHERE team_id = ? AND user_id = ?",
                            (team["id"], req.user["id"]))
     elif role in ASSIGNABLE:
-        req.db.execute("UPDATE members SET role = ? WHERE team_id = ? AND user_id = ?",
-                       (role, team["id"], user_id))
+        req.db.execute("UPDATE members SET role = ?, autoban_lend = CASE WHEN role = ? THEN autoban_lend ELSE 0 END "
+                       "WHERE team_id = ? AND user_id = ?", (role, role, team["id"], user_id))
     else:
         raise ApiError(400, "Geçersiz rol")
     return {}
+
+
+def owner_now(db, team_id):
+    """Ekibin işlem içindeki güncel sahibi (istek başında okunan kayıt bu arada değişmiş olabilir)."""
+    row = db.execute("SELECT owner_id FROM teams WHERE id = ?", (team_id,)).fetchone()
+    return row[0] if row else None
 
 
 def leave_team(db, team, user_id, role, removed):
@@ -1157,6 +1410,8 @@ def team_leave(req, team_id):
     if req.role == "owner":
         raise ApiError(400, "Ekip sahibi ayrılamaz; önce sahipliği başka bir üyeye devret ya da ekibi sil")
     with transaction(req.db):
+        if owner_now(req.db, team["id"]) == req.user["id"]:     # sahiplik bu arada ona devredildiyse
+            raise ApiError(400, "Ekip sahibi ayrılamaz; önce sahipliği başka bir üyeye devret ya da ekibi sil")
         leave_team(req.db, team, req.user["id"], team["role"], removed=False)
     return {}
 
@@ -1174,6 +1429,8 @@ def member_remove(req, team_id, user_id):
     if ROLES[role_of(team, user_id, target["role"])] >= ROLES[req.role]:
         raise ApiError(403, "Yalnızca kendinden düşük yetkili üyeleri çıkarabilirsin")
     with transaction(req.db):
+        if owner_now(req.db, team["id"]) == user_id:            # sahiplik bu arada ona devredildiyse
+            raise ApiError(400, "Ekip sahibi çıkarılamaz")
         leave_team(req.db, team, user_id, target["role"], removed=True)
     return {}
 
@@ -1218,6 +1475,9 @@ def channel_add(req, team_id):
         broadcaster_id, slug = lookup_channel(req.db, req.user, req.body.get("slug"))
         if not can_moderate(req.db, team["id"], req.user, broadcaster_id):
             raise ApiError(403, "Bu kanalı ekleyemezsin: kanalda moderatör değilsin ve yayıncısı ekipte değil")
+    if not req.db.execute("SELECT 1 FROM channels WHERE team_id = ? AND broadcaster_id = ?",
+                          (team["id"], broadcaster_id)).fetchone():
+        bump(req.db, "eklenen_kanal")
     req.db.execute("INSERT OR REPLACE INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?)",
                    (team["id"], broadcaster_id, slug))
     return {"broadcaster_id": broadcaster_id, "slug": slug}
@@ -1291,6 +1551,7 @@ def history_clear(req, team_id):
             marks = ",".join("?" * len(chunk))
             req.db.execute(f"DELETE FROM ban_results WHERE ban_id IN ({marks})", chunk)
             req.db.execute(f"DELETE FROM bans WHERE id IN ({marks})", chunk)
+        bump(req.db, "silinen_ban", len(ids))
         kept = req.db.execute(f"SELECT COUNT(*) FROM bans WHERE team_id = ? AND NOT {active_sql()}",
                               args).fetchone()[0]
     return {"deleted": len(ids), "kept": kept}
@@ -1347,7 +1608,7 @@ def heavier(db, ban, duration, now):
     return duration * 60 > remaining
 
 
-def create_ban(db, team, actor, username, reason, duration, resolved=None, channels=None, scoped=False):
+def create_ban(db, team, actor, username, reason, duration, resolved=None, channels=None, scoped=False, helpers=None):
     """Kullanıcıyı ekibin tüm kanallarında banlar; aktif kaydı varsa eksik kanalları tamamlar.
 
     resolved: (user_id, slug) önceden sorgulandıysa Kick'e yeniden sorulmaz.
@@ -1384,6 +1645,7 @@ def create_ban(db, team, actor, username, reason, duration, resolved=None, chann
             (team["id"], target_id, slug, reason, duration, actor["id"], int(time.time()),
              json.dumps(sorted(chosen)) if scoped else None))
         ban = db.execute("SELECT * FROM bans WHERE id = ?", (cur.lastrowid,)).fetchone()
+        bump(db, "ban")
     escalate = False
     if ban:
         # Var olan banın kapsamı genişler, daralmaz: kapsamsız ban ya da "tümü" isteği kapsamı kaldırır.
@@ -1407,9 +1669,9 @@ def create_ban(db, team, actor, username, reason, duration, resolved=None, chann
         ban = db.execute("SELECT * FROM bans WHERE id = ?", (ban["id"],)).fetchone()
     if escalate:
         # Ağır ceza banın bütün kanallarına uygulanır; yoksa bazı kanallarda eski uzaklaştırma kalırdı.
-        apply_ban(db, ban, actor)
+        apply_ban(db, ban, actor, helpers=helpers)
     else:
-        apply_ban(db, ban, actor, only_unfinished=True, only=chosen)
+        apply_ban(db, ban, actor, only_unfinished=True, only=chosen, helpers=helpers)
     return ban
 
 
@@ -1473,6 +1735,7 @@ def ban_revoke(req, team_id, ban_id):
         apply_ban(req.db, ban, req.user, unban=True)
     req.db.execute("UPDATE bans SET revoked_by = ?, revoked_at = ? WHERE id = ?",
                    (req.user["id"], int(time.time()), ban["id"]))
+    bump(req.db, "ban_kaldirma")
     return ban_json(req.db, ban_for(req, team, ban_id))
 
 
@@ -1552,6 +1815,7 @@ def create_unban(db, team, actor, role, username, resolved=None, channels=None):
                 db.execute("UPDATE bans SET scope = ? WHERE id = ?", (json.dumps(sorted(remaining)), ban["id"]))
     if revoke:
         db.execute("UPDATE bans SET revoked_by = ?, revoked_at = ? WHERE id = ?", (actor["id"], now, ban["id"]))
+        bump(db, "ban_kaldirma")
     return db.execute("SELECT * FROM bans WHERE id = ?", (ban["id"],)).fetchone()
 
 
@@ -1592,6 +1856,9 @@ def import_create(req, team_id):
             "channels, scoped) VALUES (?,?,?,?,?,?,?,?,?)",
             (team["id"], name, reason, duration, req.user["id"], now, action, snapshot, int(selected is not None)))
         added += 1
+    if added:
+        bump(req.db, "toplu_yukleme")
+        bump(req.db, "siraya_eklenen", added)
     return {"added": added, "skipped": len(usernames) - added}
 
 
@@ -1777,6 +2044,7 @@ MAX_CHAT_SUBSCRIPTIONS = 1000      # doğrulanmamış Kick uygulaması için cha
 SYNC_INTERVAL = 600                # abonelik eşitleme ve eski kayıt temizliği aralığı (saniye)
 EVENT_MAX_AGE = 24 * 3600          # imzası doğru ama bundan eski olay yeniden gönderim sayılır, atılır
 KEY_REFRESH = 600                  # imza tutmazsa Kick'in açık anahtarı en sık bu aralıkla yeniden alınır
+KEY_RETRY = 15                     # anahtar hiç alınamadıysa en sık bu aralıkla yeniden denenir
 PUBLIC_KEY = {"key": None, "fetched": 0.0}
 PUBLIC_KEY_LOCK = threading.Lock()
 APP_TOKEN = {"token": "", "expires": 0.0}
@@ -1796,8 +2064,10 @@ def fetch_public_key():
 
 def public_key(refresh=False):
     with PUBLIC_KEY_LOCK:
-        stale = refresh and time.time() - PUBLIC_KEY["fetched"] > KEY_REFRESH
-        if PUBLIC_KEY["key"] is None or stale:
+        age = time.time() - PUBLIC_KEY["fetched"]
+        stale = refresh and age > KEY_REFRESH
+        missing = PUBLIC_KEY["key"] is None and age > KEY_RETRY
+        if missing or stale:
             try:
                 PUBLIC_KEY["key"] = fetch_public_key()
             except Exception as e:
@@ -1878,6 +2148,7 @@ def store_chat(db, event, now, wanted):
     if db.execute("INSERT OR IGNORE INTO chat_messages (message_id, broadcaster_id, user_id, content, created_at) "
                   "VALUES (?,?,?,?,?)", (message_id[:64], channel[0], uid, content[:500], sent_at)).rowcount == 0:
         return
+    bump(db, "sohbet_mesaji")
     db.execute(
         "INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
         "VALUES (?,?,?,?,1,?,?) ON CONFLICT(user_id) DO UPDATE SET username = excluded.username, "
@@ -1889,6 +2160,28 @@ def store_chat(db, event, now, wanted):
         "VALUES (?,?,?,?,1) ON CONFLICT(user_id, broadcaster_id) DO UPDATE SET "
         "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
         "messages = messages + 1", (uid, channel[0], sent_at, sent_at))
+    if CFG["karma"]:
+        karma_aday(db, message_id[:64], channel[0], uid, content[:500], sent_at, badges)
+
+
+KARMA_IZ = davranis.Izleyici()     # yalnızca olay yazıcısı iş parçacığından kullanılır
+
+
+def karma_aday(db, message_id, channel, uid, content, sent_at, badges):
+    """Güvenilir rozeti olmayan mesajı ön süzgeçten geçirir; aday ise Haiku'ya sıraya koyar."""
+    if karma.guvenilir(badges):
+        return
+    bump(db, "karma_incelenen")
+    sinyaller = KARMA_IZ.ekle(uid, channel, sent_at, content)
+    gruplar = on_suzgec.aday_gruplari(content, sinyaller)
+    if not gruplar:
+        return
+    nth = db.execute("SELECT messages FROM chat_user_channels WHERE user_id = ? AND broadcaster_id = ?",
+                     (uid, channel)).fetchone()
+    db.execute("INSERT OR IGNORE INTO karma_kayit (message_id, broadcaster_id, user_id, created_at, nth, gruplar, "
+               "sinyaller) VALUES (?,?,?,?,?,?,?)", (message_id, channel, uid, sent_at, nth[0] if nth else 1,
+                                                    json.dumps(sorted(gruplar)), json.dumps(sorted(sinyaller))))
+    bump(db, "karma_aday")
 
 
 def store_channel_ban(db, event, event_id, now, wanted):
@@ -1898,11 +2191,177 @@ def store_channel_ban(db, event, event_id, now, wanted):
     moderator = kick_user(event.get("moderator")) or (None, None)
     meta = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
     reason = meta.get("reason") if isinstance(meta.get("reason"), str) else ""
-    db.execute(
+    cur = db.execute(
         "INSERT OR IGNORE INTO channel_bans (event_id, broadcaster_id, user_id, username, moderator_id, "
         "moderator_name, reason, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)",
         (event_id, channel[0], target[0], target[1], moderator[0], moderator[1], reason[:200],
          parse_time(meta.get("created_at")) or now, parse_time(meta.get("expires_at"))))
+    bump(db, "kick_bani", cur.rowcount)    # ekip kanallarında Kick'in kendi düğmesiyle atılanlar dahil
+    if cur.rowcount:
+        queue_autoban(db, event_id, channel[0], target, moderator, reason,
+                      parse_time(meta.get("created_at")) or now, parse_time(meta.get("expires_at")),
+                      is_tool_ban(event.get("moderator"), reason))
+
+
+AUTOBAN_BURST = 30            # bir ekipte AUTOBAN_WINDOW içinde bundan çok ban gelirse yayma önizlemeye döner
+AUTOBAN_MOD_BURST = 20        # tek bir moderatörden AUTOBAN_WINDOW içinde bundan çok ban gelirse de (ele geçirilmiş hesap)
+AUTOBAN_WINDOW = 300
+AUTOBAN_MODES = {"off": 0, "preview": 1, "on": 2}
+AUTOBAN_MODE_NAMES = {v: k for k, v in AUTOBAN_MODES.items()}
+# Bot ve otomatik araçların banları (insan kararı değil): varsayılan olarak yayılmaz.
+TOOL_BAN_RE = re.compile(r"missxss|mo'?kick|auto\s*-?ban|automated|botrix|nightbot|kickbot|streamelements|"
+                         r"fossabot|çapraz ban|cross-?ban", re.I)
+
+
+def is_tool_ban(moderator, reason):
+    """Banı bir bot ya da araç mı attı? Kick'in bot rozeti, bilinen araç adları ve gerekçe kalıpları."""
+    moderator = moderator if isinstance(moderator, dict) else {}
+    identity = moderator.get("identity") if isinstance(moderator.get("identity"), dict) else {}
+    badges = {b.get("type") for b in identity.get("badges") or [] if isinstance(b, dict)}
+    name = moderator.get("username") if isinstance(moderator.get("username"), str) else ""
+    return "bot" in badges or bool(TOOL_BAN_RE.search(name)) or bool(TOOL_BAN_RE.search(reason or ""))
+AUTOBAN_OWN_ECHO = 180        # Magnetosphere'in kendi attığı ban bu süre içinde Kick'ten geri bildirilir; yayılmaz
+AUTOBAN_MAX_ATTEMPTS = 6
+
+
+def queue_autoban(db, event_id, broadcaster_id, target, moderator, reason, banned_at, expires_at, tool=False):
+    """Kanalda atılan banı, otomatik çapraz banı açık ya da önizlemede olan ekiplerin işlerine ekler.
+
+    Önizlemede iş yalnızca kaydedilir, uygulanmaz. İşlemi çağıran açar.
+    """
+    # Döngü engeli: Magnetosphere'in kendi attığı ban Kick'ten geri gelir; o yeniden yayılmaz.
+    if db.execute("SELECT 1 FROM ban_results r JOIN bans b ON b.id = r.ban_id WHERE b.target_id = ? "
+                  "AND r.broadcaster_id = ? AND r.status = 'ok' AND r.via != 'kick' AND r.updated_at >= ?",
+                  (target[0], broadcaster_id, banned_at - AUTOBAN_OWN_ECHO)).fetchone():
+        return
+    duration = None
+    if expires_at:
+        duration = max(1, min(10080, round((expires_at - banned_at) / 60)))
+    teams = db.execute("SELECT t.* FROM teams t JOIN channels c ON c.team_id = t.id WHERE c.broadcaster_id = ? "
+                       "AND t.autoban > 0", (broadcaster_id,)).fetchall()
+    now = int(time.time())
+    for team in teams:
+        if duration and not team["autoban_timeouts"]:
+            continue
+        if tool and not team["autoban_bots"]:
+            continue
+        sources = json.loads(team["autoban_sources"]) if team["autoban_sources"] else None
+        if sources is not None and broadcaster_id not in sources:
+            continue
+        mode = team["autoban"]
+        # Ekip kanalında moderatör olan ama ekipte bulunmayan (ya da izleyici olan) birinin banı, sahip açıkça
+        # izin vermedikçe yayılmaz: yalnızca listede görünür. Böylece ekibin tanımadığı ya da ele geçirilmiş bir
+        # moderatör hesabı, tek kanaldaki yetkisiyle bütün ekip kanallarında ban attıramaz.
+        trusted = moderator[0] is not None and db.execute(
+            "SELECT 1 FROM members WHERE team_id = ? AND user_id = ? AND (role != 'viewer' OR user_id = ?)",
+            (team["id"], moderator[0], team["owner_id"])).fetchone()
+        if mode == 2 and not trusted and not team["autoban_outsiders"]:
+            mode = 1
+        if mode == 2:
+            since = now - AUTOBAN_WINDOW
+            recent = db.execute("SELECT COUNT(*) FROM autoban_jobs WHERE team_id = ? AND created_at > ? "
+                                "AND status != 'preview'", (team["id"], since)).fetchone()[0]
+            by_mod = db.execute("SELECT COUNT(*) FROM autoban_jobs WHERE team_id = ? AND created_at > ? "
+                                "AND status != 'preview' AND moderator_id IS ?",
+                                (team["id"], since, moderator[0])).fetchone()[0]
+            if recent >= AUTOBAN_BURST or by_mod >= AUTOBAN_MOD_BURST:
+                # Ani ban dalgası (ör. ele geçirilmiş bir mod hesabı): yayma önizlemeye döner, sahip kontrol edip
+                # yeniden açar. Bekleyen işler de önizlemeye alınır.
+                db.execute("UPDATE teams SET autoban = 1, autoban_paused_at = ? WHERE id = ?", (now, team["id"]))
+                db.execute("UPDATE autoban_jobs SET status = 'preview' WHERE team_id = ? AND status = 'pending'",
+                           (team["id"],))
+                print(f"Otomatik çapraz ban önizlemeye alındı (ekip {team['id']}): {AUTOBAN_WINDOW // 60} dakikada "
+                      f"{recent} ban, aynı moderatörden {by_mod}")
+                bump(db, "otoban_fren")
+                mode = 1
+        db.execute("INSERT OR IGNORE INTO autoban_jobs (team_id, event_id, broadcaster_id, target_id, target_name, "
+                   "moderator_id, moderator_name, reason, duration, created_at, status, tool) "
+                   "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (team["id"], event_id, broadcaster_id, target[0], target[1], moderator[0], moderator[1],
+                    (reason or "")[:200], duration, now, "pending" if mode == 2 else "preview", int(tool)))
+        if mode == 1:
+            bump(db, "otoban_onizleme")
+
+
+def autoban_reason(source, moderator, reason):
+    """Kick'e giden sebep (en çok 100 karakter): kaynağı ve banlayanı gösterir."""
+    text = f"Çapraz ban ({source}{', ' + moderator if moderator else ''})"
+    return (f"{text}: {reason}" if reason else text)[:100]
+
+
+def process_autoban():
+    """Sıradaki bir otomatik çapraz ban işini uygular; iş yoksa False."""
+    db = connect()
+    try:
+        now = int(time.time())
+        if not db.execute("SELECT 1 FROM autoban_jobs WHERE status = 'pending' AND retry_at <= ? LIMIT 1",
+                          (now,)).fetchone():
+            return False
+        job = db.execute("UPDATE autoban_jobs SET status = 'working' WHERE id = (SELECT id FROM autoban_jobs "
+                         "WHERE status = 'pending' AND retry_at <= ? ORDER BY id LIMIT 1) RETURNING *",
+                         (now,)).fetchone()
+        if not job:
+            return False
+
+        def finish(status, detail=""):
+            db.execute("UPDATE autoban_jobs SET status = ?, detail = ? WHERE id = ?", (status, detail[:300], job["id"]))
+            if status in ("done", "failed"):
+                bump(db, "otoban_" + ("uygulanan" if status == "done" else "basarisiz"))
+
+        team = db.execute("SELECT * FROM teams WHERE id = ?", (job["team_id"],)).fetchone()
+        if not team or team["autoban"] != 2:
+            finish("skipped", "otomatik çapraz ban açık değil")
+            return True
+        source = db.execute("SELECT slug FROM channels WHERE team_id = ? AND broadcaster_id = ?",
+                            (team["id"], job["broadcaster_id"])).fetchone()
+        others = team_channel_ids(db, team["id"]) - {job["broadcaster_id"]}
+        if not source or not others:
+            finish("skipped", "yayılacak başka kanal yok")
+            return True
+        # Yetki: yalnızca otomatik banlarda yetkisinin kullanılmasına izin veren üyeler. Banı atan mod ekipteyse
+        # ve izin verdiyse önce onun yetkisi denenir; izin vermediyse onun adına hiçbir şey yapılmaz.
+        helpers = db.execute(
+            "SELECT u.* FROM users u JOIN members m ON m.user_id = u.id WHERE m.team_id = ? AND m.autoban_lend = 1 "
+            "AND (m.role != 'viewer' OR u.id = ?) ORDER BY u.id", (team["id"], team["owner_id"])).fetchall()
+        actor = next((u for u in helpers if u["id"] == job["moderator_id"]), None)
+        if not actor and not helpers:
+            finish("skipped", "otomatik banlarda yetkisini açmış üye yok")
+            return True
+        actor = actor or helpers[0]
+        try:
+            ban = create_ban(db, team, actor, job["target_name"],
+                             autoban_reason(source["slug"], job["moderator_name"], job["reason"]), job["duration"],
+                             resolved=(job["target_id"], job["target_name"]), channels=others, helpers=helpers)
+        except ApiError as e:
+            finish("skipped", e.message)    # ör. hedef ekip üyesi ya da ekipteki bir yayıncı
+            return True
+        # Kaynak kanalda ban zaten Kick'te atıldı: kayıtta orası da "tuttu" görünür.
+        db.execute("INSERT OR IGNORE INTO ban_results (ban_id, broadcaster_id, status, detail, via, updated_at) "
+                   "VALUES (?,?,'ok','','kick',?)", (ban["id"], job["broadcaster_id"], now))
+        db.execute("UPDATE bans SET auto_source = ? WHERE id = ? AND auto_source IS NULL AND created_at >= ?",
+                   (source["slug"], ban["id"], job["created_at"]))
+        failed = [r for r in ban_json(db, ban)["results"]
+                  if r["broadcaster_id"] in others and r["status"] != "ok"]
+        if any(r["detail"].startswith("429") for r in failed) and job["attempts"] + 1 < AUTOBAN_MAX_ATTEMPTS:
+            db.execute("UPDATE autoban_jobs SET status = 'pending', attempts = attempts + 1, retry_at = ? WHERE id = ?",
+                       (now + 30 * (job["attempts"] + 1), job["id"]))
+            return True
+        finish("failed" if failed and len(failed) == len(others) else "done",
+               "; ".join(f"{r['slug']}: {r['detail']}" for r in failed))
+        return True
+    finally:
+        db.close()
+
+
+def autoban_worker():
+    while True:
+        try:
+            worked = process_autoban()
+        except Exception as e:  # işçi hiçbir koşulda durmamalı
+            print(f"Otomatik çapraz ban işçisi hatası: {e!r}")
+            worked = False
+        if not worked:
+            time.sleep(1)
 
 
 def receive_event(headers, raw):
@@ -2071,9 +2530,15 @@ def prune_events(db, now=None):
     gone = f"broadcaster_id NOT IN ({','.join('?' * len(wanted))})" if wanted else "1"
     with transaction(db):
         db.execute("DELETE FROM chat_messages WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
-        for table in ("chat_messages", "chat_user_channels", "channel_bans"):
+        db.execute("DELETE FROM karma_kayit WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
+        db.execute("DELETE FROM autoban_jobs WHERE (status = 'preview' AND created_at < ?) OR created_at < ?",
+                   (now - 7 * 86400, now - 30 * 86400))
+        for table in ("chat_messages", "chat_user_channels", "channel_bans", "karma_kayit"):
             db.execute(f"DELETE FROM {table} WHERE {gone}", wanted)
         db.execute("DELETE FROM chat_users WHERE user_id NOT IN (SELECT user_id FROM chat_user_channels)")
+        # Ekipten çıkarılan kanalın otomatik ban kayıtları (yasaklanan ve yasaklayan adları) da kalmaz.
+        db.execute("DELETE FROM autoban_jobs WHERE NOT EXISTS (SELECT 1 FROM channels c WHERE "
+                   "c.team_id = autoban_jobs.team_id AND c.broadcaster_id = autoban_jobs.broadcaster_id)")
 
 
 SAMPLE_DELAY = 2 * 86400       # mesaj, bandan haberdar olmak için bu kadar bekledikten sonra örneğe alınır
@@ -2165,6 +2630,113 @@ def anonymize_events(db, now=None):
     return added
 
 
+KARMA_BAYAT = 3600             # bu kadar eski aday puanlanmaz (Haiku'ya ulaşılamadıysa birikmesin)
+KARMA_ADLAR = {"at": 0, "names": set(), "channels": set()}
+
+
+def karma_adlar(db, now):
+    """Metin temizliği için kullanıcı ve kanal adları; 10 dakikada bir yenilenir."""
+    if now - KARMA_ADLAR["at"] > 600:
+        names = {r[0].lower() for r in db.execute("SELECT username FROM chat_users")}
+        names |= {r[0].lower() for r in db.execute("SELECT username FROM channel_bans")}
+        KARMA_ADLAR.update(at=now, names=names,
+                           channels={r[0].lower() for r in db.execute("SELECT slug FROM channels")})
+    return KARMA_ADLAR["names"], KARMA_ADLAR["channels"]
+
+
+def process_karma(db, client, now=None):
+    """Bekleyen bir grup adayı Haiku'ya sorar ve sonucu yazar. İş yaptıysa True döndürür.
+
+    Gölge modda sonuç yalnızca kaydedilir. Haiku'ya giden metin, anonim örneklerdeki gibi temizlenir
+    (kullanıcı ve kanal adları, bağlantılar, numaralar çıkarılır)."""
+    now = int(now or time.time())
+    with transaction(db):
+        db.execute("UPDATE karma_kayit SET durum = 'atlandi', gerekce = 'bayat' WHERE durum = 'aday' AND created_at < ?",
+                   (now - KARMA_BAYAT,))
+    rows = db.execute(
+        "SELECT k.*, m.content, u.first_seen, u.verified, u.badges FROM karma_kayit k "
+        "JOIN chat_messages m USING (message_id) JOIN chat_users u ON u.user_id = k.user_id "
+        "WHERE k.durum = 'aday' ORDER BY k.created_at LIMIT ?", (karma.GRUP,)).fetchall()
+    if not rows:
+        return False
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    spent = db.execute("SELECT dolar FROM karma_harcama WHERE day = ?", (day,)).fetchone()
+    if spent and spent[0] >= CFG["karma_gunluk_dolar"]:
+        with transaction(db):
+            db.executemany("UPDATE karma_kayit SET durum = 'atlandi', gerekce = 'günlük tavan' WHERE message_id = ?",
+                           [(r["message_id"],) for r in rows])
+        return True
+    names, channels = karma_adlar(db, now)
+    ogeler = []
+    for i, r in enumerate(rows):
+        ogeler.append({"i": i, "metin": scrub(r["content"], names, channels), "kanaldaki_kacinci_mesaj": min(r["nth"], 50),
+                       "ilk_gorulmeden_dakika": max(0, min((r["created_at"] - r["first_seen"]) // 60, 7 * 1440)),
+                       "rozetler": json.loads(r["badges"]), "dogrulanmis": bool(r["verified"]),
+                       "hesap_dilimi": r["user_id"] // 10_000_000, "davranis": json.loads(r["sinyaller"])})
+    def harca(dolar, mesaj):
+        db.execute("INSERT INTO karma_harcama (day, dolar, istek, mesaj) VALUES (?,?,1,?) ON CONFLICT(day) DO UPDATE "
+                   "SET dolar = dolar + excluded.dolar, istek = istek + 1, mesaj = mesaj + excluded.mesaj",
+                   (day, dolar, mesaj))
+
+    try:
+        sonuclar, usage, reddedildi = karma.sor(client, ogeler)     # ağ isteği: işlem (transaction) dışında
+    except Exception:
+        # Zaman aşımı ya da kopan bağlantıda istek yine de ücretlendirilmiş olabilir: tahmini tutar tavana
+        # sayılır ki art arda başarısız denemeler tavanı fark ettirmeden aşmasın. Adaylar sonra yeniden denenir.
+        with transaction(db):
+            harca(karma.tahmini_maliyet(ogeler), 0)
+        raise
+    with transaction(db):
+        for o, r in zip(ogeler, rows):
+            s = sonuclar.get(o["i"])
+            if s is None:
+                db.execute("UPDATE karma_kayit SET durum = 'atlandi', gerekce = ? WHERE message_id = ?",
+                           ("reddedildi" if reddedildi else "yanıt yok", r["message_id"]))
+                continue
+            etiketler = karma.etiketle(s.get("etiketler"), o["metin"], set(json.loads(r["gruplar"])))
+            guven = s.get("guven") if isinstance(s.get("guven"), int) else 50
+            db.execute("UPDATE karma_kayit SET durum = 'tamam', etiketler = ?, guven = ?, gerekce = ? WHERE message_id = ?",
+                       (json.dumps(etiketler), max(0, min(100, guven)), str(s.get("gerekce", ""))[:200],
+                        r["message_id"]))
+        harca(karma.maliyet(usage), len(rows))
+    return True
+
+
+def karma_client():
+    """Haiku istemcisi; anahtar ya da anthropic paketi yoksa None."""
+    key = os.environ.get("MAGNETOSPHERE_HAIKU_KEY", "")
+    if not key:
+        print("Karma moderasyon: MAGNETOSPHERE_HAIKU_KEY tanımlı değil, adaylar puanlanmayacak.")
+        return None
+    try:
+        import anthropic
+    except ImportError:
+        print("Karma moderasyon: anthropic paketi kurulu değil (pip install anthropic), adaylar puanlanmayacak.")
+        return None
+    return anthropic.Anthropic(api_key=key, max_retries=2, timeout=60)
+
+
+def karma_worker():
+    client = karma_client()
+    if client is None:
+        return
+    print(f"Karma moderasyon gölge modda; günlük tavan ${CFG['karma_gunluk_dolar']:.2f}")
+    while True:
+        db = None
+        try:
+            db = connect()
+            worked = process_karma(db, client)
+        except Exception as e:  # işçi hiçbir koşulda durmamalı; Haiku'ya ulaşılamazsa adaylar bayatlar
+            print(f"Karma moderasyon işçisi hatası: {e!r}")
+            worked = False
+            time.sleep(30)
+        finally:
+            if db:
+                db.close()
+        if not worked:
+            time.sleep(15)     # adaylar birikip gruplar halinde sorulsun
+
+
 def event_worker():
     while True:
         db = connect()
@@ -2185,6 +2757,7 @@ ROUTES = [
     ("GET", r"/auth/callback", auth_callback, False),
     ("POST", r"/auth/logout", auth_logout, True),
     ("GET", r"/health", health, False),
+    ("GET", r"/announcements", announcements, False),
     ("GET", r"/me", me, True),
     ("DELETE", r"/me", account_delete, True),
     ("POST", r"/teams", team_create, True),
@@ -2194,6 +2767,8 @@ ROUTES = [
     ("POST", r"/teams/(\d{1,18})/settings", team_update, True),
     ("POST", r"/teams/(\d{1,18})/leave", team_leave, True),
     ("POST", r"/teams/(\d{1,18})/lend", member_lend, True),
+    ("POST", r"/teams/(\d{1,18})/autoban-lend", member_autoban, True),
+    ("GET", r"/teams/(\d{1,18})/autoban/preview", autoban_preview, True),
     ("POST", r"/teams/(\d{1,18})/members/(\d{1,18})/role", member_role, True),
     ("GET", r"/teams/(\d{1,18})", team_get, True),
     ("DELETE", r"/teams/(\d{1,18})", team_delete, True),
@@ -2532,10 +3107,25 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_HEAD = do_POST = do_PATCH = do_DELETE = dispatch
 
 
+def check_token_key():
+    """Herkese açık sunucu tokenları düz metin saklayarak açılmaz; bu bilgisayardaki denemede yalnızca uyarı.
+
+    Adresin şeması değil ana makinesi belirleyicidir: TLS vekilinin arkasında http:// ile kurulmuş bir sunucu da
+    herkese açıktır."""
+    if CFG["token_key"]:
+        return
+    host = urllib.parse.urlsplit(CFG["public_url"]).hostname or ""
+    local = host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+    if not local and os.environ.get("ALLOW_PLAINTEXT_TOKENS") != "1":
+        raise SystemExit("HATA: PUBLIC_URL bu bilgisayarın dışında bir adres ama TOKEN_ENCRYPTION_KEY tanımlı değil; Kick "
+                         "tokenları düz metin saklanırdı. Anahtar üretip .env'ye yazın (bkz. .env.example). "
+                         "Bilerek şifresiz çalıştırmak için ALLOW_PLAINTEXT_TOKENS=1.")
+    print("UYARI: TOKEN_ENCRYPTION_KEY tanımlı değil, Kick tokenları veritabanında düz metin duruyor.")
+
+
 def main():
+    check_token_key()
     init_db()
-    if not CFG["token_key"]:
-        print("UYARI: TOKEN_ENCRYPTION_KEY tanımlı değil, Kick tokenları veritabanında düz metin duruyor.")
     if not CFG["extension_ids"]:
         print("UYARI: ALLOWED_EXTENSION_IDS tanımlı değil, her extension kimliğinden giriş kabul ediliyor.")
     # Sunucu iş sürerken kapandıysa yarım kalan kayıtlar sıraya geri döner.
@@ -2544,8 +3134,12 @@ def main():
     db.close()
     for _ in range(CFG["queue_workers"]):
         threading.Thread(target=queue_worker, daemon=True).start()
+    threading.Thread(target=stats_worker, daemon=True).start()
     if CFG["collect_events"]:
         threading.Thread(target=event_worker, daemon=True).start()
+        threading.Thread(target=autoban_worker, daemon=True).start()
+        if CFG["karma"] == "golge":
+            threading.Thread(target=karma_worker, daemon=True).start()
         print(f"Kick olayları toplanıyor; webhook adresi: {CFG['public_url']}/kick/webhook")
     server = Server((CFG["host"], CFG["port"]), Handler)
     print(f"Dinleniyor: http://{CFG['host']}:{CFG['port']}  (callback: {CFG['public_url']}/auth/callback)")

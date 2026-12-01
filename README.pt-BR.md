@@ -443,12 +443,9 @@ medido está aberto a todos neste arquivo.
   compartilhe o código só com quem você confia ou faça os novos membros começarem como espectadores.
 - O limite de requisições é por conta e fica na memória; defina também um limite no proxy reverso contra
   requisições sem sessão.
-- Se a transferência de posse e a saída do membro que a receberia acontecerem exatamente ao mesmo tempo, a
-  equipe pode ficar sem dono. Se a exclusão de conta e a entrada de um novo membro na equipe acontecerem ao
-  mesmo tempo, a equipe pode ser excluída sem aviso. Os dois casos exigem uma janela de tempo muito
-  estreita; a correção está planejada.
-- Se `TOKEN_ENCRYPTION_KEY` estiver vazia, o servidor só imprime um aviso e guarda os tokens em texto puro.
-  Em um servidor aberto ao público, sempre defina a chave.
+- Se `TOKEN_ENCRYPTION_KEY` estiver vazia, um servidor local de teste só imprime um aviso e guarda os tokens
+  em texto puro. Se `PUBLIC_URL` não for um endereço localhost, o servidor não inicia sem a chave; com
+  `ALLOW_PLAINTEXT_TOKENS=1` ele roda sem criptografia de propósito.
 
 ### Auditoria independente (outubro de 2026)
 

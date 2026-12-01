@@ -1,0 +1,69 @@
+// Sürüm notları: zilin altındaki Yenilikler sekmesinde görünür, panelin üstünde çıkmaz.
+// En yeni sürüm en üstte. Her madde [başlık, açıklama]; beta: Deneysel etiketi alan maddelerin sırası.
+// Yeni sürümde buraya bir kayıt eklenir; kullanıcı açana kadar zilde nokta yanar.
+const RELEASE_NOTES = [
+  {
+    version: "0.16.0",
+    date: "2026-12-01",
+    beta: [0],
+    items: {
+      tr: [
+        ["Otomatik çapraz ban", "Ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına da uygulanabilir. Ekip sekmesinden açılır; varsayılan olarak kapalıdır."],
+        ["Bildirimler", "Önemli duyurular panelin üstünde, yenilikler bu ekranda. Çıkış düğmesi Ayarlar'a taşındı."],
+        ["Daha güvenli ekip işlemleri", "Sahiplik devri, ayrılma ve hesap silme aynı anda yapılsa bile ekip tutarlı kalır."],
+        ["Ban sebebi hatırlatması", "Sebep ortak listede görünür; kutu, kişisel bilgi yazmamanı hatırlatır."],
+      ],
+      en: [
+        ["Automatic cross-ban", "A ban issued on Kick in one of the team's channels can also be applied to the team's other channels. Turn it on in the Team tab; it is off by default."],
+        ["Notifications", "Important announcements appear at the top of the panel, what's new appears here. The log out button moved to Settings."],
+        ["Safer team actions", "The team stays consistent even if an ownership transfer, leaving and account deletion happen at the same time."],
+        ["Ban reason reminder", "The reason is visible in the shared list; the field reminds you not to write personal information."],
+      ],
+      de: [
+        ["Automatischer Cross-Ban", "Ein Bann, der auf Kick in einem Kanal des Teams ausgesprochen wird, kann auch in den anderen Kanälen des Teams gelten. Im Tab Team einschalten; standardmäßig aus."],
+        ["Benachrichtigungen", "Wichtige Ankündigungen erscheinen oben im Panel, Neuigkeiten hier. Der Abmelden-Knopf ist in die Einstellungen umgezogen."],
+        ["Sicherere Team-Aktionen", "Das Team bleibt konsistent, auch wenn Besitzübertragung, Verlassen und Kontolöschung gleichzeitig passieren."],
+        ["Hinweis zum Banngrund", "Der Grund ist in der gemeinsamen Liste sichtbar; das Feld erinnert daran, keine persönlichen Daten einzutragen."],
+      ],
+      es: [
+        ["Ban cruzado automático", "Un ban aplicado en Kick en uno de los canales del equipo puede aplicarse también en los demás canales del equipo. Se activa en la pestaña Equipo; viene desactivado."],
+        ["Notificaciones", "Los avisos importantes aparecen arriba del panel y las novedades, aquí. El botón para cerrar sesión pasó a Ajustes."],
+        ["Acciones de equipo más seguras", "El equipo se mantiene coherente aunque la transferencia de propiedad, la salida y la eliminación de cuenta ocurran a la vez."],
+        ["Recordatorio en el motivo", "El motivo se ve en la lista compartida; el campo te recuerda no escribir datos personales."],
+      ],
+      fr: [
+        ["Ban croisé automatique", "Un ban prononcé sur Kick dans l'une des chaînes de l'équipe peut aussi s'appliquer aux autres chaînes de l'équipe. À activer dans l'onglet Équipe ; désactivé par défaut."],
+        ["Notifications", "Les annonces importantes s'affichent en haut du panneau, les nouveautés ici. Le bouton de déconnexion est passé dans les Réglages."],
+        ["Actions d'équipe plus sûres", "L'équipe reste cohérente même si un transfert de propriété, un départ et une suppression de compte ont lieu en même temps."],
+        ["Rappel sur le motif", "Le motif est visible dans la liste partagée ; le champ rappelle de ne pas écrire d'informations personnelles."],
+      ],
+      id: [
+        ["Ban silang otomatis", "Ban yang diberikan di Kick pada salah satu kanal tim bisa ikut diterapkan ke kanal tim lainnya. Aktifkan di tab Tim; bawaannya mati."],
+        ["Notifikasi", "Pengumuman penting muncul di bagian atas panel, hal baru muncul di sini. Tombol keluar pindah ke Pengaturan."],
+        ["Tindakan tim lebih aman", "Tim tetap konsisten meski pemindahan kepemilikan, keluar dari tim, dan penghapusan akun terjadi bersamaan."],
+        ["Pengingat alasan ban", "Alasan terlihat di daftar bersama; kolomnya mengingatkan agar tidak menulis data pribadi."],
+      ],
+      pt: [
+        ["Ban cruzado automático", "Um ban aplicado na Kick em um dos canais da equipe pode valer também nos outros canais da equipe. Ative na aba Equipe; vem desligado."],
+        ["Notificações", "Avisos importantes aparecem no topo do painel e as novidades, aqui. O botão de sair foi para Configurações."],
+        ["Ações de equipe mais seguras", "A equipe continua consistente mesmo se transferência de posse, saída e exclusão de conta acontecerem ao mesmo tempo."],
+        ["Lembrete no motivo", "O motivo aparece na lista compartilhada; o campo lembra de não escrever dados pessoais."],
+      ],
+      ru: [
+        ["Автоматический кросс-бан", "Бан, выданный в Kick на одном из каналов команды, может применяться и на остальных её каналах. Включается во вкладке «Команда»; по умолчанию выключен."],
+        ["Уведомления", "Важные объявления показываются вверху панели, новое — здесь. Кнопка выхода переехала в Настройки."],
+        ["Более надёжные действия в команде", "Команда остаётся согласованной, даже если передача владения, выход и удаление аккаунта происходят одновременно."],
+        ["Напоминание в причине бана", "Причина видна в общем списке; поле напоминает не писать личные данные."],
+      ],
+      ar: [
+        ["الحظر المتقاطع التلقائي", "الحظر الذي يُنفَّذ في Kick على إحدى قنوات الفريق يمكن تطبيقه أيضًا على باقي قنوات الفريق. يُفعَّل من تبويب الفريق، وهو متوقف افتراضيًا."],
+        ["الإشعارات", "تظهر الإعلانات المهمة أعلى اللوحة، والجديد هنا. انتقل زر تسجيل الخروج إلى الإعدادات."],
+        ["إجراءات فريق أكثر أمانًا", "يبقى الفريق متسقًا حتى لو حدث نقل الملكية والمغادرة وحذف الحساب في الوقت نفسه."],
+        ["تذكير في سبب الحظر", "السبب ظاهر في القائمة المشتركة؛ والحقل يذكّرك بعدم كتابة بيانات شخصية."],
+      ],
+    },
+  },
+];
+
+// Notun panel dilindeki maddeleri; yoksa İngilizce.
+const noteItems = (note) => note.items[LANG] || note.items.en;

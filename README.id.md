@@ -417,11 +417,9 @@ server; ini bukan bukti independen dari luar, tetapi apa yang diukur terbuka unt
 - Orang yang bergabung dengan kode undangan secara default menjadi moderator dan bisa mem-ban di channel tim; bagikan
   kode hanya ke orang yang kamu percaya atau mulai anggota baru sebagai penonton.
 - Batas permintaan berlaku per akun dan disimpan di memori; pasang batas tambahan di reverse proxy untuk permintaan tanpa sesi.
-- Kalau pemindahan kepemilikan dan keluarnya anggota yang akan menerimanya terjadi tepat bersamaan, tim bisa tanpa pemilik.
-  Kalau penghapusan akun dan bergabungnya anggota baru ke tim terjadi bersamaan, tim bisa terhapus tanpa peringatan.
-  Keduanya membutuhkan rentang waktu yang sangat sempit; perbaikannya direncanakan.
-- Kalau `TOKEN_ENCRYPTION_KEY` kosong, server hanya menulis peringatan dan menyimpan token sebagai teks biasa. Di server
-  yang terbuka untuk umum, selalu atur kuncinya.
+- Kalau `TOKEN_ENCRYPTION_KEY` kosong, server uji lokal hanya menulis peringatan dan menyimpan token sebagai teks biasa.
+  Kalau `PUBLIC_URL` bukan alamat localhost, server tidak mau berjalan tanpa kunci; atur
+  `ALLOW_PLAINTEXT_TOKENS=1` untuk sengaja berjalan tanpa enkripsi.
 
 ### Audit independen (Oktober 2026)
 
