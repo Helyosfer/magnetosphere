@@ -527,3 +527,16 @@ h3 .tag.beta { font-size: 10.5px; }
 .note-items li:last-child { padding-bottom: 0; }
 .note-items strong { font-size: 12.5px; }
 .note-items span { color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+/* Davet kodu: yayında görünmesin diye gizli başlar; göz düğmesi kutunun içinde. */
+#invite-card .invite-row { margin-bottom: 8px; }
+.invite-box { position: relative; flex: 1; min-width: 0; display: flex; }
+.invite-box code { padding-inline-end: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#invite.masked { letter-spacing: 2px; color: var(--muted); user-select: none; }
+.invite-box .eye { position: absolute; inset-inline-end: 3px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 26px; padding: 0; background: transparent; border: 0; color: var(--muted); }
+.invite-box .eye:hover { color: var(--text); background: var(--raised); filter: none; }
+.invite-box .eye:active:not(:disabled) { transform: translateY(-50%) scale(.95); }
+.invite-box .eye[aria-pressed="true"] { color: var(--accent-2); }
+button.square { display: grid; place-items: center; flex: none; padding-left: 0; padding-right: 0; aspect-ratio: 1; }
+#invite-card #copy-invite-link { margin-top: 0; }
+#invite-card #invite-text { margin: 8px 0 0; }

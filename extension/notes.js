@@ -3,6 +3,39 @@
 // Yeni sürümde buraya bir kayıt eklenir; kullanıcı açana kadar zilde nokta yanar.
 const RELEASE_NOTES = [
   {
+    version: "0.16.1",
+    date: "2026-12-01",
+    items: {
+      tr: [
+        ["Davet kodu gizli", "Davet kodu yayında görünmesin diye gizli başlar; göz düğmesiyle gösterilir. Kopyalamak için göstermek gerekmez."],
+      ],
+      en: [
+        ["Hidden invite code", "The invite code starts hidden so it doesn't show on stream; reveal it with the eye button. You can copy it without revealing it."],
+      ],
+      de: [
+        ["Verborgener Einladungscode", "Der Einladungscode ist zunächst verborgen, damit er nicht im Stream zu sehen ist; das Augen-Symbol zeigt ihn an. Kopieren geht auch verborgen."],
+      ],
+      es: [
+        ["Código de invitación oculto", "El código de invitación empieza oculto para que no se vea en directo; muéstralo con el botón del ojo. Puedes copiarlo sin mostrarlo."],
+      ],
+      fr: [
+        ["Code d'invitation masqué", "Le code d'invitation est masqué par défaut pour ne pas apparaître en live ; l'icône en forme d'œil l'affiche. Vous pouvez le copier sans l'afficher."],
+      ],
+      id: [
+        ["Kode undangan tersembunyi", "Kode undangan awalnya tersembunyi agar tidak terlihat saat siaran; tampilkan dengan tombol mata. Kode bisa disalin tanpa ditampilkan."],
+      ],
+      pt: [
+        ["Código de convite oculto", "O código de convite começa oculto para não aparecer na live; mostre-o com o botão do olho. Dá para copiar sem mostrar."],
+      ],
+      ru: [
+        ["Скрытый код приглашения", "Код приглашения скрыт по умолчанию, чтобы не попасть в трансляцию; кнопка с глазом показывает его. Копировать можно и не показывая."],
+      ],
+      ar: [
+        ["رمز دعوة مخفي", "يبدأ رمز الدعوة مخفيًا حتى لا يظهر في البث؛ اعرضه بزر العين. يمكنك نسخه دون إظهاره."],
+      ],
+    },
+  },
+  {
     version: "0.16.0",
     date: "2026-12-01",
     beta: [0],

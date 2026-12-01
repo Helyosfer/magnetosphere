@@ -32,6 +32,9 @@
       <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .3 1.800l.1.1a2 2 0 1 1-2.800 2.800l-.1-.1a1.700 1.700 0 0 0-1.800-.3 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.1a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.3l-.1.1a2 2 0 1 1-2.800-2.800l.1-.1a1.700 1.700 0 0 0 .3-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.1a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.3-1.800l-.1-.1a2 2 0 1 1 2.800-2.800l.1.1a1.700 1.700 0 0 0 1.800.3H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.1a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.3l.1-.1a2 2 0 1 1 2.800 2.800l-.1.1a1.700 1.700 0 0 0-.3 1.800V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"/></symbol>
       <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c2.300 2.400 3.500 5.200 3.500 8.500s-1.200 6.100-3.500 8.500c-2.300-2.400-3.500-5.200-3.500-8.500S9.700 5.900 12 3.500z"/></symbol>
       <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21a2 2 0 0 0 4 0"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M10.2 6a9.6 9.6 0 0 1 1.8-.2c6 0 9.5 6.2 9.5 6.2a16 16 0 0 1-2.6 3.4M6.6 7.4C4 9.2 2.5 12 2.5 12S6 18.5 12 18.5c1.7 0 3.2-.5 4.4-1.2M9.9 10a2.8 2.8 0 0 0 4 4"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.700h.01"/></symbol>
     </defs>
   </svg>
@@ -330,13 +333,15 @@
 
         <div id="invite-card" class="card" hidden>
           <h3 data-i18n="inviteTitle"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Davet kodu</h3>
-          <div class="row">
-            <code id="invite" class="mono"></code>
+          <div class="row invite-row">
+            <div class="invite-box">
+              <code id="invite" class="mono"></code>
+              <button type="button" id="show-invite" class="eye" aria-pressed="false" title="Kodu göster" aria-label="Kodu göster" data-i18n-title="showCode" data-i18n-aria="showCode"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+            </div>
             <button id="copy-invite" class="ghost" data-i18n="copy">Kopyala</button>
-            <button id="rotate-invite" class="ghost" title="Eski kodu geçersiz kılar" data-i18n="rotate" data-i18n-title="rotateTitle">Yenile</button>
+            <button id="rotate-invite" class="ghost square" title="Yenile: eski kod geçersiz olur" aria-label="Yenile: eski kod geçersiz olur" data-i18n-title="rotateTitle" data-i18n-aria="rotateTitle"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
           </div>
           <button type="button" id="copy-invite-link" class="primary wide" hidden title="Bağlantıyı açan kişi eklentiyi kurar ve tek tıkla ekibe katılır" data-i18n="copyLink" data-i18n-title="copyLinkTitle">Davet bağlantısını kopyala</button>
-          <p id="invite-text" class="muted small"></p>
           <label id="join-role-row" class="row setting" hidden>
             <span class="grow muted small" data-i18n="joinRoleLabel">Bu kodla katılanlar</span>
             <select id="join-role" class="small">
@@ -344,6 +349,7 @@
               <option value="viewer" data-i18n="joinRoleViewer">İzleyici olarak başlar</option>
             </select>
           </label>
+          <p id="invite-text" class="muted small"></p>
         </div>
 
         <div id="team-leave-card" class="card" hidden>

@@ -486,7 +486,7 @@ function renderTeam() {
   renderAutoban(team, owner);
 
   $("invite-card").hidden = !admin;
-  $("invite").textContent = team.invite_code;
+  renderInvite();
   $("copy-invite-link").hidden = !(state.inviteLinks?.server === state.server && state.inviteLinks.ok);
   $("invite-text").textContent = team.join_role === "viewer"
     ? t("inviteViewerText")
@@ -1003,14 +1003,36 @@ $("channel-self-add").onclick = () => run($("channel-self-add"), async () => {
   await loadBans();
 });
 
+// Davet kodu yayında görünüp başkaları ekibe girmesin diye gizli başlar; göz düğmesiyle gösterilir.
+// Gösterme yalnızca bu ekip için ve panel açık kaldıkça geçerlidir.
+let inviteShown = null;
+function renderInvite() {
+  const code = state.team?.invite_code || "";
+  const shown = inviteShown === state.teamId;
+  const box = $("invite");
+  box.textContent = shown ? code : "•".repeat(Math.min(Math.max(code.length, 8), 12));
+  box.classList.toggle("masked", !shown);
+  const eye = $("show-invite");
+  const label = t(shown ? "hideCode" : "showCode");
+  eye.setAttribute("aria-pressed", String(shown));
+  eye.title = label;
+  eye.setAttribute("aria-label", label);
+  eye.querySelector("use").setAttribute("href", shown ? "#i-eye-off" : "#i-eye");
+}
+
+$("show-invite").onclick = () => {
+  inviteShown = inviteShown === state.teamId ? null : state.teamId;
+  renderInvite();
+};
+
 $("copy-invite").onclick = async () => {
-  await navigator.clipboard.writeText($("invite").textContent);
+  await navigator.clipboard.writeText(state.team.invite_code);
   showMessage(t("inviteCopied"), "info");
 };
 
 // Kod bağlantının # kısmında durur: tarayıcı onu sunucuya göndermez, sayfa kodu eklentiye kendisi verir.
 $("copy-invite-link").onclick = async () => {
-  await navigator.clipboard.writeText(`${state.server}/join#${$("invite").textContent}`);
+  await navigator.clipboard.writeText(`${state.server}/join#${state.team.invite_code}`);
   showMessage(t("inviteLinkCopied"), "info");
 };
 
