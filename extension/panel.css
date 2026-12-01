@@ -540,3 +540,9 @@ h3 .tag.beta { font-size: 10.5px; }
 button.square { display: grid; place-items: center; flex: none; padding-left: 0; padding-right: 0; aspect-ratio: 1; }
 #invite-card #copy-invite-link { margin-top: 0; }
 #invite-card #invite-text { margin: 8px 0 0; }
+
+/* Yenilikler: her notun sağ üstünde kaldırma düğmesi, altta "tümünü temizle". */
+.inbox-meta .close { margin-inline-start: auto; margin-block: -4px; color: var(--muted); font-size: 15px; }
+.inbox-meta .pip ~ .close { margin-inline-start: 2px; }
+.inbox-meta .close:hover { color: var(--text); }
+#inbox-list .clear-notes { align-self: center; }

@@ -3,6 +3,39 @@
 // Yeni sürümde buraya bir kayıt eklenir; kullanıcı açana kadar zilde nokta yanar.
 const RELEASE_NOTES = [
   {
+    version: "0.16.2",
+    date: "2026-12-01",
+    items: {
+      tr: [
+        ["Yenilikler temizlenebilir", "Okuduğun sürüm notlarını tek tek ya da topluca kaldırabilirsin; yeni sürümün notu yine görünür."],
+      ],
+      en: [
+        ["Clearable release notes", "Remove release notes you've read, one by one or all at once; the next version's notes still show up."],
+      ],
+      de: [
+        ["Neuigkeiten entfernbar", "Gelesene Versionshinweise lassen sich einzeln oder alle auf einmal entfernen; Hinweise zur nächsten Version erscheinen trotzdem."],
+      ],
+      es: [
+        ["Novedades que se pueden borrar", "Quita las notas de versión que ya leíste, una por una o todas a la vez; las de la próxima versión seguirán apareciendo."],
+      ],
+      fr: [
+        ["Nouveautés effaçables", "Retirez les notes de version déjà lues, une par une ou toutes d'un coup ; celles de la prochaine version s'afficheront quand même."],
+      ],
+      id: [
+        ["Catatan rilis bisa dihapus", "Hapus catatan rilis yang sudah dibaca satu per satu atau sekaligus; catatan versi berikutnya tetap muncul."],
+      ],
+      pt: [
+        ["Novidades que dá para limpar", "Remova as notas de versão já lidas, uma a uma ou todas de uma vez; as da próxima versão continuam aparecendo."],
+      ],
+      ru: [
+        ["Новости можно убрать", "Прочитанные заметки о версиях можно убрать по одной или все сразу; заметки о следующей версии всё равно появятся."],
+      ],
+      ar: [
+        ["يمكن مسح المستجدات", "أزل ملاحظات الإصدارات التي قرأتها واحدة تلو الأخرى أو كلها معًا؛ وستظهر ملاحظات الإصدار القادم كالمعتاد."],
+      ],
+    },
+  },
+  {
     version: "0.16.1",
     date: "2026-12-01",
     items: {

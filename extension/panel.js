@@ -1554,8 +1554,9 @@ addEventListener("keydown", (event) => {
 
 // ---- Bildirimler: duyurular (sunucudan) ve sürüm notları (notes.js) ----
 // Okundu bilgisi bu tarayıcıda tutulur: notesSeen (son açılan sürüm notu), seenAnnouncements (görülen duyurular),
-// dismissedAnnouncements (üstteki şeridi kapatılan kritik duyurular). Sunucuya hiçbir şey gönderilmez.
-const inbox = { announcements: [], seen: [], dismissed: [], notesSeen: "", tab: null };
+// dismissedAnnouncements (üstteki şeridi kapatılan kritik duyurular), hiddenNotes (Yenilikler'den kaldırılan sürüm
+// notları). Sunucuya hiçbir şey gönderilmez.
+const inbox = { announcements: [], seen: [], dismissed: [], hiddenNotes: [], notesSeen: "", tab: null };
 const LATEST_NOTE = RELEASE_NOTES[0]?.version || "";
 
 // Duyuru bağlantısı yalnızca https:// olabilir (javascript: gibi şemalar panelde hiçbir koşulda açılmaz).
@@ -1566,8 +1567,9 @@ const announceText = (a) => a.texts[LANG] || a.texts.en || a.texts.tr || Object.
 const shortDate = (when) => new Date(when).toLocaleDateString(localeTag(), { day: "numeric", month: "short" });
 
 async function loadInbox() {
-  const stored = await chrome.storage.local.get(["notesSeen", "seenAnnouncements", "dismissedAnnouncements"]);
+  const stored = await chrome.storage.local.get(["notesSeen", "seenAnnouncements", "dismissedAnnouncements", "hiddenNotes"]);
   inbox.notesSeen = stored.notesSeen || "";
+  inbox.hiddenNotes = stored.hiddenNotes || [];
   inbox.seen = stored.seenAnnouncements || [];
   inbox.dismissed = stored.dismissedAnnouncements || [];
   // Duyurular kişiye özel değildir; oturum olmadan da okunur. Sunucuya ulaşılamazsa yalnızca sürüm notları kalır.
@@ -1636,24 +1638,42 @@ function renderInboxList() {
     }) : [emptyState("bell", t("noAnnouncements"), t("noAnnouncementsHint"))]));
     markAnnouncementsSeen([...unread]);
   } else {
-    list.replaceChildren(...RELEASE_NOTES.map((note, index) => {
+    // Okunan sürüm notları tek tek ya da topluca kaldırılabilir; yeni sürümün notu yine görünür.
+    const notes = RELEASE_NOTES.filter((note) => !inbox.hiddenNotes.includes(note.version));
+    const cards = notes.map((note) => {
       const meta = el("div", { className: "inbox-meta" },
         el("span", { className: "tag ver", textContent: t("version", note.version) }),
         el("time", { textContent: shortDate(`${note.date}T12:00:00Z`) }));
-      if (index === 0 && newsUnread()) meta.append(el("i", { className: "pip" }));
+      if (note.version === LATEST_NOTE && newsUnread()) meta.append(el("i", { className: "pip" }));
+      const remove = el("button", { type: "button", className: "close", textContent: "×", title: t("removeNote") });
+      remove.setAttribute("aria-label", t("removeNote"));
+      remove.onclick = () => hideNotes([note.version]);
+      meta.append(remove);
       const items = noteItems(note).map(([title, text], i) => {
         const head = el("strong", { textContent: title });
         if (note.beta?.includes(i)) head.append(el("span", { className: "tag beta", textContent: t("experimental") }));
         return el("li", {}, head, el("span", { textContent: text }));
       });
       return el("article", { className: "inbox-item" }, meta, el("ul", { className: "note-items" }, ...items));
-    }));
+    });
+    if (notes.length > 1) {
+      const clear = el("button", { type: "button", className: "ghost small clear-notes", textContent: t("clearNotes") });
+      clear.onclick = () => hideNotes(notes.map((note) => note.version));
+      cards.push(clear);
+    }
+    list.replaceChildren(...(cards.length ? cards : [emptyState("bell", t("noNews"), t("noNewsHint"))]));
     if (newsUnread()) {
       inbox.notesSeen = LATEST_NOTE;
       chrome.storage.local.set({ notesSeen: LATEST_NOTE });
       renderInboxBadges();
     }
   }
+}
+
+function hideNotes(versions) {
+  inbox.hiddenNotes = [...new Set([...inbox.hiddenNotes, ...versions])];
+  chrome.storage.local.set({ hiddenNotes: inbox.hiddenNotes });
+  renderInboxList();
 }
 
 function showInboxTab(tab) {
