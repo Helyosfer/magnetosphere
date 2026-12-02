@@ -1,4 +1,15 @@
 const $ = (id) => document.getElementById(id);
+// Tema ilk boyamadan önce uygulanır; bu yüzden eşzamanlı okunabilen localStorage'da durur.
+const THEMES = ["plain", "aurora"];
+function savedTheme() {
+  try {
+    const theme = localStorage.getItem("theme");
+    return THEMES.includes(theme) ? theme : THEMES[0];
+  } catch {
+    return THEMES[0];
+  }
+}
+document.documentElement.dataset.theme = savedTheme();
 const MAX_IMPORT = 6000;
 // Bundan uzun listeler sunucudaki sıraya gider; panel kapansa da işlenmeye devam eder.
 const QUEUE_THRESHOLD = 10;
@@ -506,7 +517,7 @@ function renderTeam() {
   if (!team.karma && karmaTab.classList.contains("active")) showTab("ban");
 
   $("channels").replaceChildren(...team.channels.map((c) => {
-    const item = el("li", {}, el("span", { className: "grow mono", textContent: c.slug }));
+    const item = el("li", {}, el("span", { className: "grow ch-name", textContent: c.slug }));
     if (c.broadcaster_joined) {
       item.append(el("span", {
         className: "tag off",
@@ -530,9 +541,9 @@ function renderTeam() {
       });
       item.append(remove);
     }
-    if (team.karma && c.karma) item.append(karmaSettings(team, c, admin));
     return item;
   }));
+  renderKarmaChannels(team, admin);
   if (!team.channels.length) {
     $("channels").append(emptyState("channel", t("noChannelsTitle"),
       admin ? t("noChannelsHintAdmin") : t("noChannelsHint"), "li"));
@@ -576,20 +587,47 @@ function renderTeam() {
   }));
 }
 
-// Kanalın mesaj denetimi: tek kaydırma çubuğu. Duraklar sunucudaki katmanlara karşılık gelir
-// (kapalı, en az, önerilen, sıkı); yalnızca yöneticiler değiştirir, diğer üyeler durumu görür.
-const KARMA_STOPS = [0, 1, 3, 4];
+// Kanalın mesaj denetimi (Denetim sekmesi, "Kanallar"): her kanalda bir aç/kapa anahtarı, açıkken sıkılık çubuğu.
+// Duraklar sunucudaki katmanlara karşılık gelir (en az, önerilen, sıkı); kapalı kanal 0'dır ve incelenmez.
+// Yalnızca yöneticiler değiştirir, diğer üyeler durumu görür.
+const KARMA_STOPS = [1, 3, 4];
+const KARMA_DEFAULT = 3;
 
-function karmaSettings(team, c, canEdit) {
+function renderKarmaChannels(team, canEdit) {
+  const channels = team.karma ? team.channels.filter((c) => c.karma) : [];
+  const open = channels.filter((c) => c.karma.katman !== 0).length;
+  $("karma-open-count").textContent = channels.length ? t("karmaOpenCount", open, channels.length) : "";
+  $("karma-channel-list").replaceChildren(...channels.map((c) => karmaChannel(team, c, canEdit)));
+}
+
+function karmaChannel(team, c, canEdit) {
+  const on = c.karma.katman !== 0;
+  const names = t("karmaStops"), hints = t("karmaHints");   // [kapalı, hafif, dengeli, sıkı]
+  const save = (katman) => run(null, async () => {
+    try {
+      await api("POST", `/teams/${team.id}/channels/${c.broadcaster_id}/karma`, { katman, esikler: {} });
+    } finally {
+      await loadTeam();   // hata olursa anahtar ve çubuk kayıtlı haline döner
+    }
+  });
+  const toggle = el("input", {
+    type: "checkbox", className: "toggle", checked: on, disabled: !canEdit, ariaLabel: `${c.slug}: ${t("karmaSlider")}`,
+  });
+  toggle.onchange = () => save(toggle.checked ? KARMA_DEFAULT : 0);
+  const value = el("span", { className: "karma-value", textContent: names[0] });
+  const item = el("li", { className: `karma-ch${on ? " on" : ""}` },
+    el("div", { className: "karma-head" }, el("span", { className: "grow ch-name", textContent: c.slug }), value, toggle));
+  if (!on) return item;
+
   const saved = KARMA_STOPS.indexOf(c.karma.katman);
   const box = el("div", { className: "karma-set" });
-  const value = el("strong", { className: "karma-value" });
   const hint = el("p", { className: "muted small karma-hint" });
   const slider = el("input", {
-    type: "range", min: 0, max: 3, step: 1, value: saved < 0 ? 2 : saved, disabled: !canEdit, ariaLabel: t("karmaSlider"),
+    type: "range", min: 0, max: KARMA_STOPS.length - 1, step: 1, value: saved < 0 ? 1 : saved, disabled: !canEdit,
+    ariaLabel: t("karmaSlider"),
   });
-  const stops = el("div", { className: "karma-stops" }, ...t("karmaStops").map((name, i) => {
-    const button = el("button", { type: "button", className: "karma-stop", textContent: name, disabled: !canEdit });
+  const stops = el("div", { className: "karma-stops" }, ...KARMA_STOPS.map((_, i) => {
+    const button = el("button", { type: "button", className: "karma-stop", textContent: names[i + 1], disabled: !canEdit });
     button.onclick = () => {
       slider.value = i;
       update();
@@ -600,28 +638,30 @@ function karmaSettings(team, c, canEdit) {
   function update() {
     const stop = Number(slider.value);
     box.dataset.stop = stop;
-    box.style.setProperty("--fill", `${(stop / 3) * 100}%`);
-    value.textContent = t("karmaStops")[stop];
-    hint.textContent = t("karmaHints")[stop];
+    box.style.setProperty("--fill", `${(stop / (KARMA_STOPS.length - 1)) * 100}%`);
+    value.textContent = names[stop + 1];
+    hint.textContent = hints[stop + 1];
     [...stops.children].forEach((b, i) => b.classList.toggle("on", i === stop));
   }
   function commit() {
     const katman = KARMA_STOPS[Number(slider.value)];
-    if (katman === c.karma.katman && !Object.keys(c.karma.esikler).length) return;
-    run(null, async () => {
-      try {
-        await api("POST", `/teams/${team.id}/channels/${c.broadcaster_id}/karma`, { katman, esikler: {} });
-      } finally {
-        await loadTeam();   // hata olursa çubuk kayıtlı haline döner
-      }
-    });
+    if (katman !== c.karma.katman || Object.keys(c.karma.esikler).length) save(katman);
   }
   slider.oninput = update;
   slider.onchange = commit;
-  box.append(el("div", { className: "karma-title" }, el("span", { className: "grow", textContent: t("karmaSlider") }), value),
-    slider, stops, hint);
+  box.append(slider, stops, hint);
+  item.append(box);
   update();
-  return box;
+  return item;
+}
+
+// Denetim sekmesi iki görünümlüdür: işaretlenen mesajlar ve kanal ayarları.
+function karmaView(name) {
+  $("karma-flags").hidden = name !== "flags";
+  $("karma-channels").hidden = name !== "channels";
+}
+for (const radio of document.querySelectorAll('input[name="karma-view"]')) {
+  radio.onchange = () => karmaView(radio.value);
 }
 
 // Şüpheli mesajlar sekmesi: açıkken birkaç saniyede bir yenilenir; yeni gelenler kısa süre vurgulanır.
@@ -649,7 +689,7 @@ function karmaCard(item, fresh) {
   const card = el("div", { className: `ban karma-item sev-${top}${fresh ? " fresh" : ""}` },
     el("div", { className: "head" },
       el("span", { className: "name", textContent: item.username || "?" }),
-      el("span", { className: "tag off mono", textContent: item.channel })),
+      el("span", { className: "tag off", textContent: item.channel })),
     el("div", { className: "reason", textContent: text }),
     el("div", { className: "meta" }, el("span", { className: "chips" }, ...chips), when));
   if (item.username && can("mod")) {
@@ -1818,6 +1858,17 @@ function renderSettings() {
     el("option", { value: lang, lang, textContent: LANG_NAMES[lang], selected: lang === LANG })));
   const version = chrome.runtime.getManifest().version;
   $("version").textContent = version ? t("version", version) : "";
+  const current = savedTheme();
+  $("theme-select").replaceChildren(...THEMES.map((theme, i) => {
+    const radio = el("input", { type: "radio", name: "theme", value: theme, checked: theme === current });
+    radio.onchange = () => {
+      document.documentElement.dataset.theme = theme;
+      try {
+        localStorage.setItem("theme", theme);
+      } catch { /* saklanamazsa seçim yalnızca bu açılışta geçerli olur */ }
+    };
+    return el("label", {}, radio, el("span", { textContent: t("themeNames")[i] }));
+  }));
 }
 
 $("lang-select").onchange = async () => {

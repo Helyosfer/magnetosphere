@@ -347,7 +347,7 @@ button.link.quiet { color: var(--muted); font-weight: 400; }
 .ban.ended .name, .ban.ended .reason { color: var(--muted); }
 .ban.ended .chip.ok::before { background: var(--muted); }
 .ban .head { display: flex; align-items: center; gap: 6px; }
-.ban .name { flex: 1; min-width: 0; font-family: var(--mono); font-weight: 700; overflow-wrap: anywhere; }
+.ban .name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .ban .reason { margin-top: 3px; overflow-wrap: anywhere; }
 .ban .reason.none { color: var(--muted); font-style: italic; }
 /* Sebebin yanındaki kalem: banı atan ya da yönetici sebebi yerinde düzenler */
@@ -532,13 +532,26 @@ button.square { display: grid; place-items: center; flex: none; padding-left: 0;
 #inbox-list .clear-notes { align-self: center; }
 
 /* Kanalın mesaj denetimi: kanal satırının altında tek kaydırma çubuğu; dolgu rengi sıkılıkla koyulaşır. */
-#channels > li { flex-wrap: wrap; }
-.karma-set { --tone: var(--accent); flex-basis: 100%; padding: 2px 0 4px; }
-.karma-set[data-stop="0"] { --tone: var(--muted); }
-.karma-set[data-stop="1"] { --tone: #c3c8cf; }
-.karma-set[data-stop="3"] { --tone: var(--warn); }
-.karma-title { display: flex; align-items: center; font-size: 12px; color: var(--muted); }
-.karma-value { color: var(--tone); font-size: 12px; }
+.ch-name { font-weight: 600; }
+.karma-note { display: flex; align-items: flex-start; gap: 8px; }
+.karma-note .count { flex: none; }
+.karma-list { padding-block: 4px; }
+.karma-ch { flex-direction: column; align-items: stretch; gap: 0; padding: 8px 0; }
+.karma-head { display: flex; align-items: center; gap: 10px; min-height: 22px; }
+.karma-head .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.karma-ch:not(.on) .ch-name { color: var(--muted); font-weight: 500; }
+.karma-ch:not(.on) .karma-value { color: var(--muted); }
+input.toggle { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 30px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 9px; background: var(--line-strong); cursor: pointer; transition: background .15s; }
+input.toggle::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+input.toggle:checked { background: var(--accent); }
+input.toggle:checked::after { transform: translateX(12px); background: var(--ink); }
+[dir="rtl"] input.toggle:checked::after { transform: translateX(-12px); }
+input.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input.toggle:disabled { cursor: default; opacity: .6; }
+.karma-set { --tone: var(--accent); padding: 0 0 2px; }
+.karma-set[data-stop="0"] { --tone: #c3c8cf; }
+.karma-set[data-stop="2"] { --tone: var(--warn); }
+.karma-value { font-size: 12px; font-weight: 600; }
 .karma-set input[type="range"] {
   -webkit-appearance: none; appearance: none; width: 100%; height: 4px; margin: 10px 0 4px; padding: 0; border: 0; border-radius: 2px; cursor: pointer;
   background: linear-gradient(to right, var(--tone) var(--fill), var(--raised) var(--fill));
@@ -567,3 +580,43 @@ button.square { display: grid; place-items: center; flex: none; padding-left: 0;
 .karma-item.fresh { animation: karma-fresh 2.4s ease-out; }
 @keyframes karma-fresh { from { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); } }
 @media (prefers-reduced-motion: reduce) { .karma-item.fresh { animation: none; } }
+
+/* Aurora temasi (Ayarlar > Tema): onceki gorunum. Lacivert zemin, yesil-mavi gecis, parilti, yuvarlak koseler. */
+[data-theme="aurora"] {
+  --bg: #0b0e14; --surface: #131822; --raised: #1a2130; --line: #263042; --line-strong: #33405a;
+  --text: #e6ebf2; --muted: #8491a5; --radius: 10px;
+  --blue: #42c8ff; --aurora: linear-gradient(135deg, var(--accent), var(--blue));
+}
+[data-theme="aurora"] body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: 120px; z-index: 6; pointer-events: none;
+  background:
+    radial-gradient(260px 90px at 18% -24px, rgba(92, 242, 165, .17), transparent 70%),
+    radial-gradient(240px 80px at 86% -30px, rgba(66, 200, 255, .15), transparent 70%);
+}
+[data-theme="aurora"] button.primary, [data-theme="aurora"] .user .avatar, [data-theme="aurora"] .bar > div { background: var(--aurora); color: var(--ink); }
+[data-theme="aurora"] a, [data-theme="aurora"] button.link { color: var(--blue); text-decoration: none; }
+[data-theme="aurora"] a:hover, [data-theme="aurora"] button.link:hover { text-decoration: underline; }
+[data-theme="aurora"] :is(input, select, textarea):focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(66, 200, 255, .15); }
+[data-theme="aurora"] :is(button, a, input.toggle):focus-visible, [data-theme="aurora"] .segmented input:focus-visible + span { outline-color: var(--blue); }
+[data-theme="aurora"] :is(input, select, textarea, button, code, .banner, .note, .policy-note, .announce, .sk) { border-radius: 8px; }
+[data-theme="aurora"] :is(.count, .tag, .chip) { border-radius: 10px; }
+[data-theme="aurora"] .presets button { border-radius: 12px; background: var(--raised); }
+[data-theme="aurora"] .presets button.active { background: rgba(92, 242, 165, .1); border-color: rgba(92, 242, 165, .5); color: var(--accent); }
+[data-theme="aurora"] .tabs { gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+[data-theme="aurora"] .tabs button { padding: 6px 8px; border-radius: 8px; }
+[data-theme="aurora"] .tabs button.active { background: var(--raised); }
+[data-theme="aurora"] .tabs button.active .icon { color: var(--accent); }
+[data-theme="aurora"] h3 .icon { color: var(--blue); }
+[data-theme="aurora"] .tabs button::after { inset: auto 12px 0; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--blue)); }
+[data-theme="aurora"] .segmented span { border-radius: 7px; }
+[data-theme="aurora"] .segmented input:checked + span { color: var(--accent); }
+[data-theme="aurora"] .ban { border-inline-start: 3px solid var(--accent); }
+[data-theme="aurora"] .ban.partial { border-inline-start-color: var(--warn); }
+[data-theme="aurora"] .ban.error, [data-theme="aurora"] .karma-item.sev-3 { border-inline-start-color: var(--danger); }
+[data-theme="aurora"] .ban:is(.revoked, .ended, .skeleton) { border-inline-start-color: var(--line); }
+[data-theme="aurora"] .karma-item.sev-1 { border-inline-start-color: var(--blue); }
+[data-theme="aurora"] .karma-item.sev-2 { border-inline-start-color: var(--warn); }
+[data-theme="aurora"] .toast { background: #12261f; border-color: rgba(92, 242, 165, .4); color: #c9f9df; }
+[data-theme="aurora"] .empty .icon { padding: 9px; box-sizing: content-box; border-radius: 50%; background: var(--raised); color: var(--blue); }
+[data-theme="aurora"] dialog { border-radius: 12px; }
+[data-theme="aurora"] input.toggle { border-radius: 9px; }
