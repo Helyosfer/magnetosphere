@@ -998,6 +998,8 @@ def auth_login(req):
     redirect = req.query.get("redirect", "")
     match = REDIRECT_RE.fullmatch(redirect)
     if not match or (CFG["extension_ids"] and match.group(1) not in CFG["extension_ids"]):
+        # Tarayıcılar dönüş adresini farklı alanlarda üretebiliyor; reddedilenin yalnızca alanı yazılır.
+        print(f"Giriş reddedildi: redirect alanı {urllib.parse.urlsplit(redirect).hostname or '-'!r}")
         raise ApiError(400, "Geçersiz redirect adresi")
     if not CFG["client_id"] or not CFG["client_secret"]:
         raise ApiError(500, "Sunucuda KICK_CLIENT_ID / KICK_CLIENT_SECRET ayarlı değil")
