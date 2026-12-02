@@ -365,12 +365,15 @@ def checkpoint_worker():
     Sohbet kayıtları her mesajda birkaç dağınık sayfayı değiştirir. Sık aktarımda bu sayfalar diske tek tek
     yazılır ve yavaş diski kilitler; seyrek aktarımda aynı sayfalar bir kez ve sıralı yazılır. PASSIVE aktarım
     okuyanı da yazanı da bekletmez.
+
+    Bağlantı açık tutulur: son bağlantı kapanırken SQLite günlüğün tamamını o anda aktarır; açık bir bağlantı
+    kaldıkça bu iş bir API isteğinin ya da işçinin kapanışına denk gelmez.
     """
+    db = None
     while True:
-        time.sleep(CHECKPOINT_INTERVAL)
-        db = None
         try:
-            db = connect(relaxed=True)
+            db = db or connect(relaxed=True)
+            time.sleep(CHECKPOINT_INTERVAL)
             began = time.monotonic()
             busy, log, done = db.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
             took = time.monotonic() - began
@@ -378,9 +381,10 @@ def checkpoint_worker():
                 print(f"Günlük aktarımı: {done}/{log} sayfa, {took:.1f} sn")
         except Exception as e:  # işçi hiçbir koşulda durmamalı
             print(f"Günlük aktarımı hatası: {e!r}")
-        finally:
             if db:
                 db.close()
+            db = None
+            time.sleep(30)
 
 
 def init_db():
