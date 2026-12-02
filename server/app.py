@@ -2705,8 +2705,9 @@ def process_karma(db, client, now=None):
                            ("reddedildi" if reddedildi else "yanıt yok", r["message_id"]))
                 continue
             guven = s.get("guven") if isinstance(s.get("guven"), int) else 50
-            etiketler = karma.etiketle(s.get("etiketler"), o["metin"], set(json.loads(r["gruplar"])), guven)
-            seviyeler = karma.seviyele(s.get("etiketler"), s.get("seviyeler"), etiketler)
+            gruplar = set(json.loads(r["gruplar"]))
+            etiketler = karma.etiketle(s.get("etiketler"), o["metin"], gruplar, guven)
+            seviyeler = karma.seviyele(s.get("etiketler"), s.get("seviyeler"), etiketler, gruplar)
             db.execute("UPDATE karma_kayit SET durum = 'tamam', etiketler = ?, seviyeler = ?, guven = ?, gerekce = ? "
                        "WHERE message_id = ?",
                        (json.dumps(etiketler), json.dumps(seviyeler), max(0, min(100, guven)),

@@ -124,9 +124,15 @@ def etiketle(ham, metin, gruplar=None, guven=None):
     return sorted(etiketler)
 
 
-def seviyele(ham_etiketler, ham_seviyeler, etiketler):
+# Kimseye yönelmeyen (süzgeç hedef işareti bulmadı) cinsel ve nefret içeriği hafif sayılır: birine yönelik söylendiğinde
+# daha ağırdır.
+HEDEFSIZ_UST = {"cinsel": 1, "nefret": 1}
+
+
+def seviyele(ham_etiketler, ham_seviyeler, etiketler, gruplar=None):
     """Haiku'nun etiketlerle aynı sırada verdiği seviyeleri, temizlenmiş etiketlere eşler: {etiket: 1-3}.
-    Seviyesi eksik ya da geçersiz olan etiket 2 (orta) sayılır; etiketin sınırları dışındaki seviye kırpılır."""
+    Seviyesi eksik ya da geçersiz olan etiket 2 (orta) sayılır; etiketin sınırları dışındaki seviye kırpılır.
+    Karma modda (gruplar verildiyse) hedef işareti olmayan mesajda HEDEFSIZ_UST sınırı uygulanır."""
     ham = {}
     if isinstance(ham_etiketler, list) and isinstance(ham_seviyeler, list):
         for e, v in zip(ham_etiketler, ham_seviyeler):
@@ -135,6 +141,8 @@ def seviyele(ham_etiketler, ham_seviyeler, etiketler):
     sonuc = {}
     for e in etiketler:
         alt, ust = SEVIYE_SINIR.get(e, (1, 3))
+        if gruplar is not None and "hedef" not in gruplar:
+            ust = min(ust, HEDEFSIZ_UST.get(e, ust))
         sonuc[e] = max(alt, min(ust, ham.get(e, 2)))
     return sonuc
 

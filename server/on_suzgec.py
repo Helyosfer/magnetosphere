@@ -104,6 +104,8 @@ ADAY_SINYAL = {"tekrar", "kanal_atlama"}
 KOMUT = re.compile(r"\s*![^\s!]+\s*")
 # Kick küfürleri yıldızla gizler ("*** kicki"); kelime listesi bunları göremez, küfür adayı sayılır.
 SANSUR = re.compile(r"\*{3,}")
+# Kick'te birine "@ad" diye seslenilir; katlama "@" işaretini harfe çevirdiği için ham metinde aranır.
+SESLENME = re.compile(r"@\w")
 
 
 def aday_gruplari(metin, sinyaller=frozenset()):
@@ -118,7 +120,7 @@ def aday_gruplari(metin, sinyaller=frozenset()):
         gruplar.add("kufur")
     if ADAY_SINYAL & set(sinyaller):
         gruplar.add("davranis")
-    if gruplar and HEDEF.search(t):
+    if gruplar and (HEDEF.search(t) or SESLENME.search(metin)):
         gruplar.add("hedef")
     return gruplar
 
