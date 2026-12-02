@@ -2187,6 +2187,60 @@ class CrossBanTest(unittest.TestCase):
             for key in [k for k in BANNED if k[0] in (80, 81, 82, 83)]:
                 BANNED.discard(key)
 
+    def test_karma_bicim_ve_katmanlar(self):
+        """Biçim spamı kodla bulunur; katmanlar etiket başına eşikle çalışır."""
+        k = app.karma
+        self.assertEqual(k.bicim_seviyesi("abi bu maç çok iyi gidiyor"), 0)
+        self.assertEqual(k.bicim_seviyesi("GOL GOL GOL HARIKA OYNADIN KANKA"), 1)
+        self.assertEqual(k.bicim_seviyesi("GG"), 0)                                   # kısa büyük harf sorun değil
+        self.assertEqual(k.bicim_seviyesi("basmayinnnnnnnnnnnnn"), 1)
+        self.assertEqual(k.bicim_seviyesi("[emote:1:a] " * 8), 1)
+        self.assertEqual(k.bicim_seviyesi("[emote:1:a] " * 3 + "güzel"), 0)
+        self.assertEqual(k.bicim_seviyesi("z̶̷a̸̹l̺̻go"), 2)
+        self.assertEqual(k.bicim_seviyesi("!!!!!!!!!!????????........"), 1)
+        # Biçimi kodla işaretlenen mesajda Haiku'nun hafif trol etiketi düşer, ağır olanı kalır.
+        self.assertEqual(k.kod_etiketleri("BASMAYIN BASMAYIN BASMAYIN", ["trol_provokasyon"], {"trol_provokasyon": 1}),
+                         (["bicim_spami"], {"bicim_spami": 1}))
+        self.assertEqual(k.kod_etiketleri("BASMAYIN BASMAYIN BASMAYIN", ["trol_provokasyon"], {"trol_provokasyon": 2})[1],
+                         {"trol_provokasyon": 2, "bicim_spami": 1})
+        self.assertEqual(k.kod_etiketleri("sakin mesaj", ["nefret"], {"nefret": 1}), (["nefret"], {"nefret": 1}))
+        # Katmanlar: aynı etiket seviyesine göre bir katmanda görünür, ötekinde görünmez.
+        self.assertFalse(k.katmanda(["cinsel"], 2, {"cinsel": 1}))
+        self.assertTrue(k.katmanda(["cinsel"], 4, {"cinsel": 1}))
+        self.assertTrue(k.katmanda(["nefret"], 3, {"nefret": 1}))
+        self.assertFalse(k.katmanda(["kufur_argo"], 4, {"kufur_argo": 2}))
+        self.assertTrue(k.katmanda(["kufur_argo"], 5, {"kufur_argo": 1}))
+        self.assertTrue(k.katmanda(["spam_reklam"], 1))                           # seviyesiz eski kayıt
+        self.assertFalse(any(k.katmanda(["bicim_spami"], n, {"bicim_spami": 2}) for n in k.KATMANLAR))
+        self.assertEqual(k.isaretli({"nefret": 2, "cinsel": 1}, {"nefret": 1, "cinsel": 2}), ["nefret"])
+        self.assertEqual(k.esikleri_dogrula({"nefret": 1, "cinsel": 5, "yok": 1, "spam_reklam": True, "kufur_argo": 2}),
+                         {"nefret": 1, "kufur_argo": 2})
+        self.assertEqual(k.esikleri_dogrula("bozuk"), {})
+
+        # Aday olmayan biçim spamı Haiku'ya gitmeden etiketli kaydedilir.
+        kanal, now = 9002, int(time.time())
+        app.CFG.update(karma="golge")
+        app.KARMA_IZ = app.davranis.Izleyici()
+        db = app.connect()
+        try:
+            with app.transaction(db):
+                for mid, text in (("b1", "GEEELLLL HARİKA OYNADIN KANKAAA"), ("b2", "harika oynadın kanka")):
+                    app.store_chat(db, {"message_id": mid, "content": text,
+                                        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+                                        "broadcaster": {"user_id": kanal, "username": "kanal-bicim",
+                                                        "channel_slug": "kanal-bicim"},
+                                        "sender": {"user_id": 9_200_001, "username": "izleyici", "is_verified": False,
+                                                   "identity": {"badges": []}}}, now, {kanal})
+            kayit = db.execute("SELECT message_id, durum, etiketler, seviyeler FROM karma_kayit WHERE broadcaster_id = ?",
+                               (kanal,)).fetchall()
+            self.assertEqual([tuple(r) for r in kayit],
+                             [("b1", "tamam", '["bicim_spami"]', '{"bicim_spami": 1}')])
+            app.forget_chatter(db, 9_200_001)
+            self.assertIsNone(db.execute("SELECT 1 FROM karma_kayit WHERE broadcaster_id = ?", (kanal,)).fetchone())
+        finally:
+            app.CFG["karma"] = ""
+            db.close()
+
     def test_karma_yanlis_alarm_kurallari(self):
         """Orta güvenli reklam tahmini düşer, düşük güvenli kalır; tek kelimelik komut spam adayı olmaz."""
         self.assertEqual(app.karma.etiketle(["spam_reklam"], "deneme", {"spam"}, 10), ["spam_reklam"])

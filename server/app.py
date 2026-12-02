@@ -2182,6 +2182,14 @@ def karma_aday(db, message_id, channel, uid, content, sent_at, badges):
     sinyaller = KARMA_IZ.ekle(uid, channel, sent_at, content)
     gruplar = on_suzgec.aday_gruplari(content, sinyaller)
     if not gruplar:
+        # Biçim spamı kodla bulunur; Haiku'ya gitmeden etiketlenmiş olarak kaydedilir.
+        bicim = karma.bicim_seviyesi(content)
+        if bicim:
+            db.execute("INSERT OR IGNORE INTO karma_kayit (message_id, broadcaster_id, user_id, created_at, nth, gruplar, "
+                       "sinyaller, durum, etiketler, seviyeler, gerekce) VALUES (?,?,?,?,0,'[]',?,'tamam',?,?,'kod: biçim')",
+                       (message_id, channel, uid, sent_at, json.dumps(sorted(sinyaller)), json.dumps(["bicim_spami"]),
+                        json.dumps({"bicim_spami": bicim})))
+            bump(db, "karma_bicim")
         return
     nth = db.execute("SELECT messages FROM chat_user_channels WHERE user_id = ? AND broadcaster_id = ?",
                      (uid, channel)).fetchone()
@@ -2708,6 +2716,7 @@ def process_karma(db, client, now=None):
             gruplar = set(json.loads(r["gruplar"]))
             etiketler = karma.etiketle(s.get("etiketler"), o["metin"], gruplar, guven)
             seviyeler = karma.seviyele(s.get("etiketler"), s.get("seviyeler"), etiketler, gruplar)
+            etiketler, seviyeler = karma.kod_etiketleri(r["content"], etiketler, seviyeler)
             db.execute("UPDATE karma_kayit SET durum = 'tamam', etiketler = ?, seviyeler = ?, guven = ?, gerekce = ? "
                        "WHERE message_id = ?",
                        (json.dumps(etiketler), json.dumps(seviyeler), max(0, min(100, guven)),

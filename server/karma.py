@@ -8,6 +8,7 @@ Yalnızca Haiku 5.5 kullanılır; daha büyük bir modele yükseltme yoktur.
 import json
 import os
 import re
+import unicodedata
 
 from on_suzgec import gecerli_etiketler
 
@@ -20,22 +21,29 @@ ETIKETLER = ["spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet"
 # Haiku'ya sorulmayan, kodla verilen etiketler. Tekrar ve bot davranışı (aynı mesajı tekrar yazmak) tek mesajdan
 # anlaşılmaz; canlıda kişinin son mesajlarına bakılarak kodla tespit edilir. Yalnızca bağlantıdan oluşan mesaj
 # reklam olmayabilir; bağlantıya izin vermeyen kanallar için ayrı etiket.
-KOD_ETIKETLERI = ["baglanti"]
+# Biçim spamı (bütünüyle büyük harf, uzatılmış harf, emote ya da sembol seli) da Nightbot/Moobot filtreleri gibi
+# kodla bulunur: Haiku'ya sorulmaz, ön süzgeç adayı olmayan mesajda da kaydedilir.
+KOD_ETIKETLERI = ["baglanti", "bicim_spami"]
 # Reklam ve dolandırıcılık etiketi, Haiku'nun güven puanı bunun altındaysa geçerlidir. Gerçek reklamlar çok düşük
 # puan alır; puanı orta düzeyde kalan "belki tanıtımdır" tahminleri moderatöre gösterilmez.
 SPAM_GUVEN = 20
 # Her etiket bir seviye alır: 1 hafif, 2 orta, 3 ağır. Kanal hangi seviyeden itibaren görmek istediğini seçer.
 # Bazı etiketlerin seviyesi sınırlıdır: hedefsiz küfür en çok 2, dolandırıcılık her zaman 3.
 SEVIYE_SINIR = {"kufur_argo": (1, 2), "trol_provokasyon": (1, 2), "spam_reklam": (2, 3), "dolandiricilik": (3, 3),
-                "baglanti": (1, 1)}
+                "baglanti": (1, 1), "bicim_spami": (1, 2)}
 SADECE_BAGLANTI = re.compile(r"^(\s|<link>|\[emote:[^\]]*\]|@kullanici)*<link>(\s|<link>|\[emote:[^\]]*\])*$")
-# Sıkılık katmanları: her katman bir öncekinin etiketlerine yenilerini ekler.
+# Sıkılık katmanları (Twitch AutoMod gibi kategori başına eşik): her katman, hangi etiketin hangi seviyeden itibaren
+# moderatöre "şüpheli" gösterileceğini söyler; listede olmayan etiket o katmanda gösterilmez. Kanal kendi eşiklerini de
+# seçebilir (esikleri_dogrula). Önerilen katman ayrımcılığa en düşük, küfüre en yüksek toleransı tanır. Biçim spamı
+# sohbette çok yaygın olduğundan (coşkulu büyük harf) hiçbir hazır katmanda yoktur; kanal isterse kendi eşiğiyle açar.
+_AGIR = ("spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet", "nefret", "cinsel")
 KATMANLAR = {
-    1: ("Yalnız spam", {"spam_reklam", "dolandiricilik"}),
-    2: ("Standart", {"spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet", "nefret"}),
-    3: ("Sıkı", {"spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet", "nefret",
-                 "cinsel", "trol_provokasyon", "baglanti"}),
-    4: ("Küfürsüz", set(ETIKETLER) | set(KOD_ETIKETLERI)),
+    1: ("En az", {e: 3 for e in _AGIR}),
+    2: ("Orta", {**{e: 2 for e in _AGIR}, "trol_provokasyon": 2}),
+    3: ("Önerilen", {"spam_reklam": 2, "dolandiricilik": 3, "hedefli_hakaret": 2, "tehdit_siddet": 2, "nefret": 1,
+                     "cinsel": 2}),
+    4: ("Sıkı", {**{e: 1 for e in _AGIR}, "trol_provokasyon": 1, "baglanti": 1}),
+    5: ("Küfürsüz", {**{e: 1 for e in ETIKETLER}, "baglanti": 1}),
 }
 # Bu rozetlerden birini taşıyan hesaplar puanlanmaz: yayıncı, kanal moderatörleri, Kick çalışanları ve
 # doğrulanmış hesaplar kanalın kendi duyurularını yapar (indirim kodu, çekiliş, sosyal medya). Aboneler, abonelik
@@ -147,5 +155,53 @@ def seviyele(ham_etiketler, ham_seviyeler, etiketler, gruplar=None):
     return sonuc
 
 
-def katmanda(etiketler, seviye):
-    return bool(KATMANLAR[seviye][1] & set(etiketler))
+def isaretli(seviyeler, esikler):
+    """Eşiğe ulaşan etiketler. seviyeler: {etiket: 1-3}; esikler: {etiket: en düşük gösterilen seviye}."""
+    return sorted(e for e, v in seviyeler.items() if e in esikler and v >= esikler[e])
+
+
+def katmanda(etiketler, katman, seviyeler=None):
+    """Mesaj bu katmanda şüpheli mi. Seviyesi bilinmeyen (eski) kayıtta etiketin en yüksek seviyesi varsayılır."""
+    seviyeler = seviyeler or {e: SEVIYE_SINIR.get(e, (1, 3))[1] for e in etiketler}
+    return bool(isaretli({e: v for e, v in seviyeler.items() if e in etiketler}, KATMANLAR[katman][1]))
+
+
+def esikleri_dogrula(ham):
+    """Kanalın kendi seçtiği eşikler: bilinen etiket -> 1-3; geçersiz girdiler atılır."""
+    if not isinstance(ham, dict):
+        return {}
+    return {e: v for e, v in ham.items() if e in ETIKETLER + KOD_ETIKETLERI and isinstance(v, int)
+            and not isinstance(v, bool) and 1 <= v <= 3}
+
+
+EMOTE_ETIKETI = re.compile(r"\[emote:[^\]]*\]")
+UZATMA = re.compile(r"(\w)\1{9,}")
+
+
+def bicim_seviyesi(metin):
+    """Biçim spamı seviyesi (0 yok): 2 zalgo/üst üste binen işaretler; 1 bütünüyle büyük harf (15+ harf, %80),
+    10+ kez uzatılmış harf, 8+ emote ya da çoğunluğu sembol olan uzun mesaj."""
+    emote = len(EMOTE_ETIKETI.findall(metin))
+    t = EMOTE_ETIKETI.sub(" ", metin)
+    if sum(unicodedata.combining(c) > 0 for c in t) >= 6:
+        return 2
+    harf = [c for c in t if c.isalpha()]
+    if len(harf) >= 15 and sum(c.isupper() for c in harf) >= 0.8 * len(harf):
+        return 1
+    dolu = [c for c in t if not c.isspace()]
+    if UZATMA.search(t) or emote >= 8 or (len(dolu) >= 15 and sum(not c.isalnum() for c in dolu) >= 0.5 * len(dolu)):
+        return 1
+    return 0
+
+
+def kod_etiketleri(metin, etiketler, seviyeler):
+    """Haiku sonucuna kodla bulunan biçim spamını ekler. Biçimi zaten kodla işaretlenen mesajda Haiku'nun hafif trol
+    etiketi (çoğunlukla büyük harf ya da emote selini trol sayması) düşer."""
+    b = bicim_seviyesi(metin)
+    if not b:
+        return etiketler, seviyeler
+    seviyeler = dict(seviyeler)
+    if seviyeler.get("trol_provokasyon") == 1:
+        del seviyeler["trol_provokasyon"]
+    seviyeler["bicim_spami"] = b
+    return sorted(seviyeler), seviyeler

@@ -62,7 +62,7 @@ def main():
             et = json.loads(r["etiketler"] or "[]")
             if seviye == 1:
                 etiket.update(et)
-            if not karma.katmanda(et, seviye):
+            if not karma.katmanda(et, seviye, json.loads(r["seviyeler"] or "null")):
                 continue
             isaret += 1
             ban = db.execute("SELECT 1 FROM channel_bans WHERE user_id = ? AND broadcaster_id = ? AND created_at >= ? "

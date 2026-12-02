@@ -21,7 +21,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 import on_suzgec  # noqa: E402
-from karma import (FIYAT, GRUP, GUVENILIR_ROZET, KATMANLAR, MODEL, SISTEM, SURUM,  # noqa: E402
+from karma import (FIYAT, GRUP, GUVENILIR_ROZET, KATMANLAR, MODEL, katmanda, SISTEM, SURUM,  # noqa: E402
                    etiketle, istek_metni, maliyet, sor)
 
 
@@ -42,12 +42,12 @@ def oran(tp, fp, fn):
 def olc(ornekler, detay):
     """Katmanlara göre: mesaj, katmanın etiketlerinden birini aldıysa 'işaretlendi'. Etiket = sonradan banlandı."""
     katman = []
-    for seviye, (ad, kume) in KATMANLAR.items():
+    for seviye, (ad, _) in KATMANLAR.items():
         tp = fp = fn = 0
         for o, d in zip(ornekler, detay):
             if d is None:
                 continue
-            isaret = bool(kume & set(d["etiketler"]))
+            isaret = katmanda(d["etiketler"], seviye, d.get("seviyeler"))
             tp += isaret and o["banlandi"]
             fp += isaret and not o["banlandi"]
             fn += (not isaret) and o["banlandi"]
