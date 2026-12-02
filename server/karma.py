@@ -183,6 +183,8 @@ VARSAYILAN_KATMAN = 3
 def kanal_esikleri(katman=None, ozel=None):
     """Kanalın etkin eşikleri: seçtiği katman, üstüne kanalın etiket başına eşikleri (0 = o etiket gösterilmez).
     Ör. sakin bir kanal önerilen katmanda kalıp hafif nefreti gizlemek için {"nefret": 2} seçer."""
+    if katman == 0:                      # kanal denetimi kapattı
+        return {}
     esik = dict(KATMANLAR.get(katman, KATMANLAR[VARSAYILAN_KATMAN])[1])
     for e, v in esikleri_dogrula(ozel).items():
         if v:

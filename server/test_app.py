@@ -1327,22 +1327,64 @@ class CrossBanTest(unittest.TestCase):
         with as_channel_mod():
             self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels", yonetici, {"slug": "yayinci-c"})[0], 200)
 
-        # Kanalın mesaj denetimi ayarını da sahip ve yöneticiler değiştirir; kanalı yeniden eklemek ayarı silmez.
-        kanal = call(self.base, "GET", f"/teams/{tid}", mod)[1]["channels"][0]
-        self.assertEqual(kanal["karma"], {"katman": 3, "esikler": {}, "varsayilan": app.karma.KATMANLAR[3][1]})
-        karma_yolu = f"/teams/{tid}/channels/{kanal['broadcaster_id']}/karma"
-        self.assertEqual(call(self.base, "POST", karma_yolu, mod, {"katman": 4})[0], 403)
-        for kotu in ({"katman": 6}, {"katman": True}, {"katman": "3"}, {"katman": 3, "esikler": {"nefret": 4}},
-                     {"katman": 3, "esikler": {"yok": 1}}, {"katman": 3, "esikler": []}, {}):
-            self.assertEqual(call(self.base, "POST", karma_yolu, sahip, kotu)[0], 400, kotu)
-        self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels/999/karma", sahip, {"katman": 3})[0], 404)
-        self.assertEqual(call(self.base, "POST", karma_yolu, yonetici,
-                              {"katman": 4, "esikler": {"nefret": 2, "kufur_argo": 0}})[0], 200)
-        with as_channel_mod():
-            self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels", yonetici, {"slug": "yayinci-c"})[0], 200)
-        kanal = call(self.base, "GET", f"/teams/{tid}", mod)[1]["channels"][0]
-        self.assertEqual(kanal["karma"], {"katman": 4, "esikler": {"kufur_argo": 0, "nefret": 2},
-                                          "varsayilan": app.karma.KATMANLAR[4][1]})
+        # Mesaj denetimi yalnızca seçilmiş ekipte görünür; diğer ekiplerde ayar ve liste kapalıdır.
+        info = call(self.base, "GET", f"/teams/{tid}", mod)[1]
+        self.assertFalse(info["karma"])
+        self.assertNotIn("karma", info["channels"][0])
+        self.assertEqual(call(self.base, "GET", f"/teams/{tid}/karma", mod)[0], 403)
+        bid = info["channels"][0]["broadcaster_id"]
+        karma_yolu = f"/teams/{tid}/channels/{bid}/karma"
+        self.assertEqual(call(self.base, "POST", karma_yolu, sahip, {"katman": 1})[0], 403)
+        eski = app.CFG["karma"], app.CFG["karma_ekipler"]
+        app.CFG["karma"], app.CFG["karma_ekipler"] = "golge", {tid}
+        try:
+            info = call(self.base, "GET", f"/teams/{tid}", izleyici)[1]
+            self.assertTrue(info["karma"])
+            self.assertEqual(info["channels"][0]["karma"], {"katman": 3, "esikler": {}})
+
+            # Ayarı sahip ve yöneticiler değiştirir; 0 kapalıdır; kanalı yeniden eklemek ayarı silmez.
+            self.assertEqual(call(self.base, "POST", karma_yolu, mod, {"katman": 4})[0], 403)
+            for kotu in ({"katman": 6}, {"katman": -1}, {"katman": True}, {"katman": "3"},
+                         {"katman": 3, "esikler": {"nefret": 4}}, {"katman": 3, "esikler": {"yok": 1}},
+                         {"katman": 3, "esikler": []}, {}):
+                self.assertEqual(call(self.base, "POST", karma_yolu, sahip, kotu)[0], 400, kotu)
+            self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels/999/karma", sahip, {"katman": 3})[0], 404)
+            self.assertEqual(call(self.base, "POST", karma_yolu, yonetici,
+                                  {"katman": 4, "esikler": {"nefret": 2, "kufur_argo": 0}})[0], 200)
+            with as_channel_mod():
+                self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels", yonetici, {"slug": "yayinci-c"})[0], 200)
+            self.assertEqual(call(self.base, "GET", f"/teams/{tid}", mod)[1]["channels"][0]["karma"],
+                             {"katman": 4, "esikler": {"kufur_argo": 0, "nefret": 2}})
+
+            # İşaretlenen mesajları ekibin her üyesi görür; her kanal kendi eşiğine göre süzülür.
+            now = int(time.time())
+            db = sqlite3.connect(app.CFG["db"])
+            for i, (etiket, seviye) in enumerate((("nefret", 1), ("kufur_argo", 2), ("tehdit_siddet", 3), ("nefret", 3))):
+                mid = f"karma-test-{i}"
+                db.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)", (mid, bid, 500 + i, f"mesaj {i}", now - 60 + i))
+                db.execute("INSERT INTO karma_kayit (message_id, broadcaster_id, user_id, created_at, nth, gruplar, sinyaller, "
+                           "durum, etiketler, seviyeler) VALUES (?,?,?,?,1,'[]','[]','tamam',?,?)",
+                           (mid, bid, 500 + i, now - 60 + i, json.dumps([etiket]), json.dumps({etiket: seviye})))
+            db.execute("INSERT INTO chat_messages VALUES ('karma-eski', ?, 9, 'eski', ?)", (bid, now - 7 * 3600))
+            db.execute("INSERT INTO karma_kayit (message_id, broadcaster_id, user_id, created_at, nth, gruplar, sinyaller, "
+                       "durum, etiketler, seviyeler) VALUES ('karma-eski',?,9,?,1,'[]','[]','tamam','[\"nefret\"]','{\"nefret\": 3}')",
+                       (bid, now - 7 * 3600))
+            db.commit()
+            db.close()
+            liste = lambda: [(i["content"], i["labels"]) for i in call(self.base, "GET", f"/teams/{tid}/karma", izleyici)[1]["items"]]
+            # Sıkı katman + özel eşikler: nefret 2'den, küfür hiç gösterilmez.
+            self.assertEqual(liste(), [("mesaj 3", {"nefret": 3}), ("mesaj 2", {"tehdit_siddet": 3})])
+            call(self.base, "POST", karma_yolu, sahip, {"katman": 3, "esikler": {}})
+            self.assertEqual(liste(), [("mesaj 3", {"nefret": 3}), ("mesaj 2", {"tehdit_siddet": 3}), ("mesaj 0", {"nefret": 1})])
+            call(self.base, "POST", karma_yolu, sahip, {"katman": 0})
+            self.assertEqual(liste(), [])
+            self.assertEqual(call(self.base, "GET", f"/teams/{tid}/karma", izleyici)[0], 200)
+        finally:
+            app.CFG["karma"], app.CFG["karma_ekipler"] = eski
+            db = sqlite3.connect(app.CFG["db"])
+            db.execute("DELETE FROM karma_kayit WHERE message_id LIKE 'karma-%'")
+            db.commit()
+            db.close()
 
         # İzleyici listeyi görür ama ban atamaz, sıraya ekleyemez.
         self.assertEqual(call(self.base, "GET", f"/teams/{tid}/bans", izleyici)[0], 200)
@@ -2258,6 +2300,7 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(k.esikleri_dogrula({"nefret": 0}), {"nefret": 0})
         self.assertEqual(k.kanal_esikleri(), k.KATMANLAR[3][1])
         self.assertEqual(k.kanal_esikleri(9), k.KATMANLAR[3][1])
+        self.assertEqual(k.kanal_esikleri(0), {})
         esik = k.kanal_esikleri(3, {"nefret": 2, "cinsel": 0, "kufur_argo": 1})
         self.assertEqual((esik["nefret"], "cinsel" in esik, esik["kufur_argo"]), (2, False, 1))
         self.assertEqual(k.isaretli({"nefret": 1, "cinsel": 3, "kufur_argo": 1}, esik), ["kufur_argo"])

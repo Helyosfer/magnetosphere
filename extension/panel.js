@@ -5,6 +5,10 @@ const QUEUE_THRESHOLD = 10;
 
 // Ekip içi roller, yetkiye göre sıralı (sunucudaki ROLES ile aynı).
 const ROLE_RANK = { viewer: 0, mod: 1, admin: 2, owner: 3 };
+// Şüpheli mesajlar sekmesinin yenileme zamanlayıcısı ve önceki yanıttaki mesajlar (null: henüz yüklenmedi).
+const KARMA_POLL = 8000;
+let karmaTimer = null;
+let karmaSeen = null;
 const ROLE_KEY = { owner: "roleOwner", admin: "roleAdmin", mod: "roleMod", viewer: "roleViewer" };
 const roleLabel = (role) => t(ROLE_KEY[role]);
 // Rol bilgisi göndermeyen eski sunucularda sahip dışındaki herkes moderatör sayılır.
@@ -496,6 +500,11 @@ function renderTeam() {
   $("team-leave-card").hidden = owner || team.role === undefined;
   $("team-danger").hidden = !owner;
 
+  // Şüpheli mesajlar sekmesi yalnızca mesaj denetimi açık ekipte görünür.
+  const karmaTab = document.querySelector('.tabs [data-tab="karma"]');
+  karmaTab.hidden = !team.karma;
+  if (!team.karma && karmaTab.classList.contains("active")) showTab("ban");
+
   $("channels").replaceChildren(...team.channels.map((c) => {
     const item = el("li", {}, el("span", { className: "grow mono", textContent: c.slug }));
     if (c.broadcaster_joined) {
@@ -520,8 +529,8 @@ function renderTeam() {
         await loadBans();
       });
       item.append(remove);
-      if (c.karma) item.append(karmaSettings(team, c));
     }
+    if (team.karma && c.karma) item.append(karmaSettings(team, c, admin));
     return item;
   }));
   if (!team.channels.length) {
@@ -567,46 +576,103 @@ function renderTeam() {
   }));
 }
 
-// Kanalın şüpheli mesaj önerileri ayarı: sıkılık katmanı, istenirse konu başına eşik (0 = gösterme).
-const KARMA_LABELS = ["spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet", "nefret", "cinsel",
-  "trol_provokasyon", "kufur_argo", "baglanti", "bicim_spami"];
-const karmaOpen = new Set();   // ekip yeniden çizilince açık kalacak kanal ayarları
+// Kanalın mesaj denetimi: tek kaydırma çubuğu. Duraklar sunucudaki katmanlara karşılık gelir
+// (kapalı, en az, önerilen, sıkı); yalnızca yöneticiler değiştirir, diğer üyeler durumu görür.
+const KARMA_STOPS = [0, 1, 3, 4];
 
-function karmaSettings(team, c) {
-  const { katman, esikler, varsayilan } = c.karma;
-  const levelName = (k) => t("karmaLevelNames")[k - 1];
-  const fromName = (v) => (v ? t("karmaFrom")[v - 1] : t("karmaOff"));
-  const box = el("details", { className: "karma-set", open: karmaOpen.has(c.broadcaster_id) });
-  box.ontoggle = () => (box.open ? karmaOpen.add(c.broadcaster_id) : karmaOpen.delete(c.broadcaster_id));
-  const save = (next) => run(null, async () => {
-    try {
-      await api("POST", `/teams/${team.id}/channels/${c.broadcaster_id}/karma`, next);
-    } finally {
-      await loadTeam();   // hata olursa seçim kayıtlı haline döner
-    }
+function karmaSettings(team, c, canEdit) {
+  const saved = KARMA_STOPS.indexOf(c.karma.katman);
+  const box = el("div", { className: "karma-set" });
+  const value = el("strong", { className: "karma-value" });
+  const hint = el("p", { className: "muted small karma-hint" });
+  const slider = el("input", {
+    type: "range", min: 0, max: 3, step: 1, value: saved < 0 ? 2 : saved, disabled: !canEdit, ariaLabel: t("karmaSlider"),
   });
-  const level = el("select", { className: "small", ariaLabel: t("karmaLevel") },
-    ...[1, 2, 3, 4, 5].map((k) => el("option", { value: k, textContent: levelName(k), selected: k === katman })));
-  level.onchange = () => save({ katman: Number(level.value), esikler });
-  const rows = KARMA_LABELS.map((e) => {
-    const label = t("karmaLabels")[e];
-    const select = el("select", { className: "small", ariaLabel: label },
-      el("option", { value: "", textContent: t("karmaDefault", fromName(varsayilan[e] || 0)), selected: !(e in esikler) }),
-      ...[1, 2, 3, 0].map((v) => el("option", { value: v, textContent: fromName(v), selected: esikler[e] === v })));
-    select.onchange = () => {
-      const next = { ...esikler };
-      if (select.value === "") delete next[e];
-      else next[e] = Number(select.value);
-      save({ katman, esikler: next });
+  const stops = el("div", { className: "karma-stops" }, ...t("karmaStops").map((name, i) => {
+    const button = el("button", { type: "button", className: "karma-stop", textContent: name, disabled: !canEdit });
+    button.onclick = () => {
+      slider.value = i;
+      update();
+      commit();
     };
-    return el("li", {}, el("span", { className: "grow", textContent: label }), select);
-  });
-  box.append(
-    el("summary", { textContent: t("karmaSummary", levelName(katman), Object.keys(esikler).length) }),
-    el("p", { className: "muted small", textContent: t("karmaNote") }),
-    el("div", { className: "row" }, el("span", { className: "grow", textContent: t("karmaLevel") }), level),
-    el("ul", { className: "karma-labels" }, ...rows));
+    return button;
+  }));
+  function update() {
+    const stop = Number(slider.value);
+    box.dataset.stop = stop;
+    box.style.setProperty("--fill", `${(stop / 3) * 100}%`);
+    value.textContent = t("karmaStops")[stop];
+    hint.textContent = t("karmaHints")[stop];
+    [...stops.children].forEach((b, i) => b.classList.toggle("on", i === stop));
+  }
+  function commit() {
+    const katman = KARMA_STOPS[Number(slider.value)];
+    if (katman === c.karma.katman && !Object.keys(c.karma.esikler).length) return;
+    run(null, async () => {
+      try {
+        await api("POST", `/teams/${team.id}/channels/${c.broadcaster_id}/karma`, { katman, esikler: {} });
+      } finally {
+        await loadTeam();   // hata olursa çubuk kayıtlı haline döner
+      }
+    });
+  }
+  slider.oninput = update;
+  slider.onchange = commit;
+  box.append(el("div", { className: "karma-title" }, el("span", { className: "grow", textContent: t("karmaSlider") }), value),
+    slider, stops, hint);
+  update();
   return box;
+}
+
+// Şüpheli mesajlar sekmesi: açıkken birkaç saniyede bir yenilenir; yeni gelenler kısa süre vurgulanır.
+
+function karmaPoll(on) {
+  clearInterval(karmaTimer);
+  karmaTimer = null;
+  if (!on) return;
+  run(null, loadKarma);
+  karmaTimer = setInterval(() => {
+    if (!document.hidden) loadKarma().catch(() => {});
+  }, KARMA_POLL);
+}
+
+function karmaCard(item, fresh) {
+  const top = Math.max(...Object.values(item.labels));
+  const chips = Object.entries(item.labels).map(([label, level]) => el("span", {
+    className: `chip sev-${level}`,
+    textContent: `${t("karmaLabels")[label] || label} · ${t("karmaSeverity")[level - 1]}`,
+  }));
+  const when = el("time", { textContent: formatAgo(item.created_at) });
+  when.dataset.ts = item.created_at;
+  // Kick emote etiketleri ([emote:id:ad]) okunur kısa adlarına çevrilir.
+  const text = item.content.replace(/\[emote:\d+:([^\]]*)\]/g, ":$1:");
+  const card = el("div", { className: `ban karma-item sev-${top}${fresh ? " fresh" : ""}` },
+    el("div", { className: "head" },
+      el("span", { className: "name", textContent: item.username || "?" }),
+      el("span", { className: "tag off mono", textContent: item.channel })),
+    el("div", { className: "reason", textContent: text }),
+    el("div", { className: "meta" }, el("span", { className: "chips" }, ...chips), when));
+  if (item.username && can("mod")) {
+    const ban = el("button", { type: "button", className: "ghost small", textContent: t("karmaBan") });
+    ban.onclick = () => {
+      showTab("ban");
+      $("username").value = item.username;
+      $("username").dispatchEvent(new Event("input", { bubbles: true }));
+      $("reason").focus();
+    };
+    card.querySelector(".meta").append(ban);
+  }
+  return card;
+}
+
+async function loadKarma() {
+  const teamId = state.teamId;
+  const data = await api("GET", `/teams/${teamId}/karma`);
+  if (teamId !== state.teamId) return;
+  const before = karmaSeen;
+  karmaSeen = new Set(data.items.map((i) => i.id));
+  $("karma-list").replaceChildren(...data.items.map((i) => karmaCard(i, before && !before.has(i.id))));
+  if (!data.items.length) $("karma-list").append(emptyState("alert", t("karmaEmptyTitle"), t("karmaEmptyHint")));
 }
 
 async function loadTeam() {
@@ -624,6 +690,7 @@ function showTab(name) {
     const own = PANEL_OF[button.dataset.tab] || button.dataset.tab;
     $(`tab-${own}`).hidden = own !== panel;
   }
+  karmaPoll(panel === "karma");
   if (panel !== "list") return;
   if (state.view !== name) {
     state.view = name;
@@ -635,6 +702,8 @@ function showTab(name) {
 // teamRequest: açılışta /me ile birlikte gönderilmiş ekip isteği; varsa yanıtı ikinci kez beklenmez.
 async function selectTeam(teamId, teamRequest) {
   state.teamId = teamId;
+  karmaSeen = null;
+  $("karma-list").replaceChildren();
   state.listLoaded = false;
   await chrome.storage.local.set({ teamId });
   $("team").value = String(teamId);

@@ -78,6 +78,8 @@ CFG = {
     "karma": os.environ.get("KARMA_MODU", ""),
     # Haiku'ya bir günde (UTC) harcanabilecek en fazla tutar; aşılırsa adaylar puanlanmadan atlanır.
     "karma_gunluk_dolar": float(os.environ.get("KARMA_GUNLUK_DOLAR", "0.50")),
+    # Şüpheli mesajların gösterildiği ekipler (virgülle kimlikler). Diğer ekiplerde puanlama gölgede kalır.
+    "karma_ekipler": {int(x) for x in os.environ.get("KARMA_EKIPLER", "").split(",") if x.strip().isdigit()},
 }
 
 VERSION = "0.16.0"
@@ -1294,6 +1296,7 @@ def team_get(req, team_id):
     lenders = {m["id"] for m in members if m["lend"]}
     channels = req.db.execute("SELECT * FROM channels WHERE team_id = ? ORDER BY slug",
                               (team["id"],)).fetchall()
+    karma_on = karma_acik(team["id"])
     return {
         "id": team["id"],
         "name": team["name"],
@@ -1312,6 +1315,7 @@ def team_get(req, team_id):
             "SELECT COUNT(*) FROM autoban_jobs WHERE team_id = ? AND status = 'preview' AND created_at > ?",
             (team["id"], int(time.time()) - 7 * 86400)).fetchone()[0],
         "autoban_lend": bool(team["autoban_lend"]),
+        "karma": karma_on,
         # Yetkisinin otomatik çapraz banda kullanılmasına izin veren üye sayısı (kimler olduğu üye listesinde).
         "autoban_helpers": sum(1 for m in members if m["autoban_lend"]),
         # Davet kodu ban yetkisi dağıtır; yalnızca onu yönetebilenler görür.
@@ -1323,7 +1327,7 @@ def team_get(req, team_id):
         "channels": [{"broadcaster_id": c["broadcaster_id"], "slug": c["slug"],
                       "broadcaster_joined": c["broadcaster_id"] in lenders,
                       "broadcaster_member": c["broadcaster_id"] in member_ids,
-                      "karma": kanal_karma(c)} for c in channels],
+                      **({"karma": kanal_karma(c)} if karma_on else {})} for c in channels],
     }
 
 
@@ -1497,25 +1501,76 @@ def channel_add(req, team_id):
     return {"broadcaster_id": broadcaster_id, "slug": slug}
 
 
+def karma_acik(team_id):
+    """Ekipte şüpheli mesajlar gösteriliyor mu (puanlama açık ve ekip seçilmiş)."""
+    return bool(CFG["karma"]) and team_id in CFG["karma_ekipler"]
+
+
 def kanal_karma(c):
-    """Kanalın kayıtlı karma ayarı: katman (1-5) ve etiket başına eşikler (0 = gösterme)."""
+    """Kanalın kayıtlı karma ayarı: katman (0 kapalı, 1-5) ve etiket başına eşikler (0 = gösterme)."""
     try:
         esik = karma.esikleri_dogrula(json.loads(c["karma_esik"])) if c["karma_esik"] else {}
     except ValueError:
         esik = {}
-    katman = c["karma_katman"] if c["karma_katman"] in karma.KATMANLAR else karma.VARSAYILAN_KATMAN
-    # varsayilan: katmanın kendi eşikleri; arayüz "sıkılığa göre" seçeneğinde bunu gösterir.
-    return {"katman": katman, "esikler": esik, "varsayilan": karma.KATMANLAR[katman][1]}
+    katman = c["karma_katman"]
+    if katman != 0 and katman not in karma.KATMANLAR:
+        katman = karma.VARSAYILAN_KATMAN
+    return {"katman": katman, "esikler": esik}
+
+
+KARMA_PENCERE = 6 * 3600     # şüpheli mesaj listesinin geriye baktığı süre
+KARMA_LISTE = 100            # bir yanıttaki en fazla şüpheli mesaj
+
+
+def team_karma(req, team_id):
+    """Ekibin kanallarında son saatlerde işaretlenen mesajlar, her kanalın kendi eşiğine göre (en yeni önce).
+
+    after: yalnızca bundan sonra işaretlenenler (panel açıkken yeni gelenleri çekmek için).
+    """
+    team = team_for(req, team_id)
+    if not karma_acik(team["id"]):
+        raise ApiError(403, "Bu ekipte mesaj denetimi açık değil")
+    esikler, slugs = {}, {}
+    for c in req.db.execute("SELECT * FROM channels WHERE team_id = ?", (team["id"],)):
+        ayar = kanal_karma(c)
+        if ayar["katman"]:
+            esikler[c["broadcaster_id"]] = karma.kanal_esikleri(ayar["katman"], ayar["esikler"])
+            slugs[c["broadcaster_id"]] = c["slug"]
+    after = req.query.get("after", "")
+    since = max(int(time.time()) - KARMA_PENCERE, int(after) if after.isdigit() else 0)
+    items = []
+    if esikler:
+        rows = req.db.execute(
+            "SELECT k.message_id, k.broadcaster_id, k.user_id, k.created_at, k.etiketler, k.seviyeler, m.content, "
+            "u.username FROM karma_kayit k JOIN chat_messages m ON m.message_id = k.message_id "
+            "LEFT JOIN chat_users u ON u.user_id = k.user_id WHERE k.durum = 'tamam' AND k.created_at > ? "
+            f"AND k.broadcaster_id IN ({','.join('?' * len(esikler))}) AND k.etiketler NOT IN ('[]', '') "
+            "ORDER BY k.created_at DESC LIMIT 3000", (since, *esikler)).fetchall()
+        for r in rows:
+            etiketler = json.loads(r["etiketler"] or "[]")
+            seviyeler = json.loads(r["seviyeler"] or "null") or {e: karma.SEVIYE_SINIR.get(e, (1, 3))[1] for e in etiketler}
+            seviyeler = {e: v for e, v in seviyeler.items() if e in etiketler}
+            isaret = karma.isaretli(seviyeler, esikler[r["broadcaster_id"]])
+            if not isaret:
+                continue
+            items.append({"id": r["message_id"], "channel": slugs[r["broadcaster_id"]], "user_id": r["user_id"],
+                          "username": r["username"] or "", "content": r["content"], "created_at": r["created_at"],
+                          "labels": {e: seviyeler[e] for e in isaret}})
+            if len(items) >= KARMA_LISTE:
+                break
+    return {"items": items, "now": int(time.time())}
 
 
 def channel_karma(req, team_id, broadcaster_id):
     """Kanalın karma ayarı: hangi sıkılık katmanı ve hangi etiketin hangi seviyeden itibaren gösterileceği.
 
-    Gövde: {"katman": 1-5, "esikler": {etiket: 0-3}}. Bilinmeyen etiket ya da değer reddedilir.
+    Gövde: {"katman": 0 (kapalı) ya da 1-5, "esikler": {etiket: 0-3}}. Bilinmeyen etiket ya da değer reddedilir.
     """
     team = team_for(req, team_id, need="admin")
+    if not karma_acik(team["id"]):
+        raise ApiError(403, "Bu ekipte mesaj denetimi açık değil")
     katman, esikler = req.body.get("katman"), req.body.get("esikler", {})
-    if (not isinstance(katman, int) or isinstance(katman, bool) or katman not in karma.KATMANLAR
+    if (not isinstance(katman, int) or isinstance(katman, bool) or (katman != 0 and katman not in karma.KATMANLAR)
             or not isinstance(esikler, dict) or karma.esikleri_dogrula(esikler) != esikler):
         raise ApiError(400, "Geçersiz istek")
     cur = req.db.execute("UPDATE channels SET karma_katman = ?, karma_esik = ? WHERE team_id = ? AND broadcaster_id = ?",
@@ -2838,6 +2893,7 @@ ROUTES = [
     ("POST", r"/teams/(\d{1,18})/channels", channel_add, True),
     ("DELETE", r"/teams/(\d{1,18})/channels/(\d{1,18})", channel_remove, True),
     ("POST", r"/teams/(\d{1,18})/channels/(\d{1,18})/karma", channel_karma, True),
+    ("GET", r"/teams/(\d{1,18})/karma", team_karma, True),
     ("GET", r"/teams/(\d{1,18})/bans", ban_list, True),
     ("DELETE", r"/teams/(\d{1,18})/bans/history", history_clear, True),
     ("GET", r"/teams/(\d{1,18})/bans/export", ban_export, True),

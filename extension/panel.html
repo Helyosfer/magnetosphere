@@ -181,6 +181,7 @@
           <button data-tab="ban" class="active" data-i18n="tabBan"><svg class="icon" aria-hidden="true"><use href="#i-ban"/></svg>Banla</button>
           <button data-tab="list" data-i18n="tabList"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>Liste <span id="list-count" class="count" hidden></span></button>
           <button data-tab="history" data-i18n="tabHistory"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>Geçmiş</button>
+          <button data-tab="karma" data-i18n="tabKarma" hidden><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>Şüpheli</button>
           <button data-tab="crew" data-i18n="tabCrew"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Ekip</button>
         </nav>
       </div>
@@ -268,6 +269,12 @@
           <button type="button" id="history-clear" class="danger-ghost small" hidden data-i18n="historyClear">Geçmişi sil</button>
         </div>
         <div id="ban-list" class="stack"></div>
+      </div>
+
+      <!-- Şüpheli mesajlar: mesaj denetimi açık ekiplerde, ekip kanallarında işaretlenenler (panel açıkken yenilenir). -->
+      <div id="tab-karma" class="panel stack" hidden>
+        <p class="muted small" data-i18n="karmaListNote">Yalnız bu ekibin üyeleri görür. Son 6 saat.</p>
+        <div id="karma-list" class="stack"></div>
       </div>
 
       <div id="tab-crew" class="panel stack" hidden>

@@ -547,10 +547,41 @@ button.square { display: grid; place-items: center; flex: none; padding-left: 0;
 .inbox-meta .close:hover { color: var(--text); }
 #inbox-list .clear-notes { align-self: center; }
 
-/* Kanalın mesaj denetimi ayarı: kanal satırının altında katlanmış durur. */
+/* Kanalın mesaj denetimi: kanal satırının altında tek kaydırma çubuğu; dolgu rengi sıkılıkla koyulaşır. */
 #channels > li { flex-wrap: wrap; }
-.karma-set { flex-basis: 100%; }
-.karma-set summary { color: var(--muted); font-size: 12px; cursor: pointer; }
-.karma-set .row { margin-top: 8px; font-size: 12px; }
-.karma-labels { margin-top: 4px; }
-.karma-labels li { padding: 3px 0; font-size: 12px; border-top: 0; }
+.karma-set { --tone: var(--accent); flex-basis: 100%; margin-top: 2px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.karma-set[data-stop="0"] { --tone: var(--muted); }
+.karma-set[data-stop="1"] { --tone: var(--accent-2); }
+.karma-set[data-stop="3"] { --tone: var(--warn); }
+.karma-title { display: flex; align-items: center; font-size: 12px; color: var(--muted); }
+.karma-value { color: var(--tone); font-size: 12px; }
+.karma-set input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 10px 0 4px; padding: 0; border: 0; border-radius: 3px; cursor: pointer;
+  background: linear-gradient(to right, var(--tone) var(--fill), var(--raised) var(--fill));
+}
+[dir="rtl"] .karma-set input[type="range"] { background: linear-gradient(to left, var(--tone) var(--fill), var(--raised) var(--fill)); }
+.karma-set input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--text); border: 3px solid var(--tone);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent); transition: box-shadow .15s;
+}
+.karma-set input[type="range"]:hover::-webkit-slider-thumb, .karma-set input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 7px color-mix(in srgb, var(--tone) 25%, transparent); }
+.karma-set input[type="range"]:disabled { cursor: default; opacity: .7; }
+.karma-stops { display: flex; justify-content: space-between; }
+.karma-stop { padding: 2px 0; background: none; color: var(--muted); font-size: 11px; font-weight: 500; }
+.karma-stop:hover:not(:disabled) { color: var(--text); filter: none; }
+.karma-stop.on { color: var(--tone); }
+.karma-stop:disabled { cursor: default; background: none; opacity: 1; }
+.karma-hint { margin-top: 4px; }
+
+/* Şüpheli mesaj kartı: sol şerit en ağır etiketin seviyesine göre renklenir. */
+.karma-item.sev-1 { border-inline-start-color: var(--accent-2); }
+.karma-item.sev-2 { border-inline-start-color: var(--warn); }
+.karma-item.sev-3 { border-inline-start-color: var(--danger); }
+.karma-item .reason { white-space: pre-wrap; }
+.karma-item .meta time { white-space: nowrap; }
+.chip.sev-1::before { background: var(--accent-2); }
+.chip.sev-2::before { background: var(--warn); }
+.chip.sev-3::before { background: var(--danger); }
+.karma-item.fresh { animation: karma-fresh 2.4s ease-out; }
+@keyframes karma-fresh { from { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); } }
+@media (prefers-reduced-motion: reduce) { .karma-item.fresh { animation: none; } }
