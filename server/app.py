@@ -339,6 +339,8 @@ def connect(relaxed=False):
     db = sqlite3.connect(CFG["db"], isolation_level=None, timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
+    # Günlük (WAL) ana dosyaya daha seyrek aktarılır: sık değişen sayfalar her aktarımda bir kez yazılır.
+    db.execute("PRAGMA wal_autocheckpoint=4000")
     db.execute("PRAGMA foreign_keys=ON")
     if relaxed:
         # WAL'da NORMAL veritabanını bozmaz; elektrik kesilirse yalnızca son birkaç kayıt geri alınabilir.
@@ -2399,6 +2401,9 @@ def receive_event(headers, raw):
 
 EVENT_BUFFER = queue.Queue(maxsize=50_000)   # yazılmayı bekleyen olaylar (yaklaşık 50-100 MB üst sınır)
 EVENT_BATCH = 200                            # tek işlemde (transaction) yazılan en fazla olay
+# İlk olaydan sonra grubun dolması için en fazla bu kadar beklenir. Her birkaç mesajı ayrı işlemde yazmak, aynı
+# dizin sayfalarını saniyede defalarca diske yazdırır; yoğun sohbette disk tıkanır ve yazma kilidi uzun tutulur.
+EVENT_BATCH_WAIT = 1.0
 WRITER_LOCK = threading.Lock()
 WRITER = {"thread": None}
 
@@ -2433,9 +2438,10 @@ def event_writer():
     db = None
     while True:
         batch = [EVENT_BUFFER.get()]
+        deadline = time.monotonic() + EVENT_BATCH_WAIT
         while len(batch) < EVENT_BATCH:
             try:
-                batch.append(EVENT_BUFFER.get_nowait())
+                batch.append(EVENT_BUFFER.get(timeout=max(0, deadline - time.monotonic())))
             except queue.Empty:
                 break
         wait = 1
