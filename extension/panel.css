@@ -546,3 +546,11 @@ button.square { display: grid; place-items: center; flex: none; padding-left: 0;
 .inbox-meta .pip ~ .close { margin-inline-start: 2px; }
 .inbox-meta .close:hover { color: var(--text); }
 #inbox-list .clear-notes { align-self: center; }
+
+/* Kanalın mesaj denetimi ayarı: kanal satırının altında katlanmış durur. */
+#channels > li { flex-wrap: wrap; }
+.karma-set { flex-basis: 100%; }
+.karma-set summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.karma-set .row { margin-top: 8px; font-size: 12px; }
+.karma-labels { margin-top: 4px; }
+.karma-labels li { padding: 3px 0; font-size: 12px; border-top: 0; }

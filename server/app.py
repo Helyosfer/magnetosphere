@@ -401,6 +401,10 @@ def init_db():
         db.execute("ALTER TABLE members ADD COLUMN autoban_lend INTEGER NOT NULL DEFAULT 0")
     if "auto_source" not in [c["name"] for c in db.execute("PRAGMA table_info(bans)")]:
         db.execute("ALTER TABLE bans ADD COLUMN auto_source TEXT")
+    # Kanal başına karma ayarı: seçilen sıkılık katmanı (boş = önerilen) ve etiket başına eşikler (JSON).
+    if "karma_katman" not in [c["name"] for c in db.execute("PRAGMA table_info(channels)")]:
+        db.execute("ALTER TABLE channels ADD COLUMN karma_katman INTEGER")
+        db.execute("ALTER TABLE channels ADD COLUMN karma_esik TEXT")
     for team in db.execute("SELECT id, invite_code, invite_hash FROM teams").fetchall():
         code = unseal(team["invite_code"])
         if code and (not team["invite_hash"] or (fernet() and not team["invite_code"].startswith(SEALED))):
@@ -1318,7 +1322,8 @@ def team_get(req, team_id):
         # broadcaster_joined: kanalın yayıncısı ekipte ve yetkisini paylaşıyor (ban onun yetkisiyle de tutar).
         "channels": [{"broadcaster_id": c["broadcaster_id"], "slug": c["slug"],
                       "broadcaster_joined": c["broadcaster_id"] in lenders,
-                      "broadcaster_member": c["broadcaster_id"] in member_ids} for c in channels],
+                      "broadcaster_member": c["broadcaster_id"] in member_ids,
+                      "karma": kanal_karma(c)} for c in channels],
     }
 
 
@@ -1485,9 +1490,40 @@ def channel_add(req, team_id):
     if not req.db.execute("SELECT 1 FROM channels WHERE team_id = ? AND broadcaster_id = ?",
                           (team["id"], broadcaster_id)).fetchone():
         bump(req.db, "eklenen_kanal")
-    req.db.execute("INSERT OR REPLACE INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?)",
+    # Yeniden eklemede kanalın karma ayarı korunur; yalnızca adı güncellenir.
+    req.db.execute("INSERT INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?) "
+                   "ON CONFLICT (team_id, broadcaster_id) DO UPDATE SET slug = excluded.slug",
                    (team["id"], broadcaster_id, slug))
     return {"broadcaster_id": broadcaster_id, "slug": slug}
+
+
+def kanal_karma(c):
+    """Kanalın kayıtlı karma ayarı: katman (1-5) ve etiket başına eşikler (0 = gösterme)."""
+    try:
+        esik = karma.esikleri_dogrula(json.loads(c["karma_esik"])) if c["karma_esik"] else {}
+    except ValueError:
+        esik = {}
+    katman = c["karma_katman"] if c["karma_katman"] in karma.KATMANLAR else karma.VARSAYILAN_KATMAN
+    # varsayilan: katmanın kendi eşikleri; arayüz "sıkılığa göre" seçeneğinde bunu gösterir.
+    return {"katman": katman, "esikler": esik, "varsayilan": karma.KATMANLAR[katman][1]}
+
+
+def channel_karma(req, team_id, broadcaster_id):
+    """Kanalın karma ayarı: hangi sıkılık katmanı ve hangi etiketin hangi seviyeden itibaren gösterileceği.
+
+    Gövde: {"katman": 1-5, "esikler": {etiket: 0-3}}. Bilinmeyen etiket ya da değer reddedilir.
+    """
+    team = team_for(req, team_id, need="admin")
+    katman, esikler = req.body.get("katman"), req.body.get("esikler", {})
+    if (not isinstance(katman, int) or isinstance(katman, bool) or katman not in karma.KATMANLAR
+            or not isinstance(esikler, dict) or karma.esikleri_dogrula(esikler) != esikler):
+        raise ApiError(400, "Geçersiz istek")
+    cur = req.db.execute("UPDATE channels SET karma_katman = ?, karma_esik = ? WHERE team_id = ? AND broadcaster_id = ?",
+                         (katman, json.dumps(esikler, sort_keys=True) if esikler else None,
+                          team["id"], int(broadcaster_id)))
+    if not cur.rowcount:
+        raise ApiError(404, "Kanal bulunamadı")
+    return {"katman": katman, "esikler": esikler}
 
 
 def channel_remove(req, team_id, broadcaster_id):
@@ -2801,6 +2837,7 @@ ROUTES = [
     ("DELETE", r"/teams/(\d{1,18})/members/(\d{1,18})", member_remove, True),
     ("POST", r"/teams/(\d{1,18})/channels", channel_add, True),
     ("DELETE", r"/teams/(\d{1,18})/channels/(\d{1,18})", channel_remove, True),
+    ("POST", r"/teams/(\d{1,18})/channels/(\d{1,18})/karma", channel_karma, True),
     ("GET", r"/teams/(\d{1,18})/bans", ban_list, True),
     ("DELETE", r"/teams/(\d{1,18})/bans/history", history_clear, True),
     ("GET", r"/teams/(\d{1,18})/bans/export", ban_export, True),

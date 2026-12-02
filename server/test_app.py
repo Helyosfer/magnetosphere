@@ -1327,6 +1327,23 @@ class CrossBanTest(unittest.TestCase):
         with as_channel_mod():
             self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels", yonetici, {"slug": "yayinci-c"})[0], 200)
 
+        # Kanalın mesaj denetimi ayarını da sahip ve yöneticiler değiştirir; kanalı yeniden eklemek ayarı silmez.
+        kanal = call(self.base, "GET", f"/teams/{tid}", mod)[1]["channels"][0]
+        self.assertEqual(kanal["karma"], {"katman": 3, "esikler": {}, "varsayilan": app.karma.KATMANLAR[3][1]})
+        karma_yolu = f"/teams/{tid}/channels/{kanal['broadcaster_id']}/karma"
+        self.assertEqual(call(self.base, "POST", karma_yolu, mod, {"katman": 4})[0], 403)
+        for kotu in ({"katman": 6}, {"katman": True}, {"katman": "3"}, {"katman": 3, "esikler": {"nefret": 4}},
+                     {"katman": 3, "esikler": {"yok": 1}}, {"katman": 3, "esikler": []}, {}):
+            self.assertEqual(call(self.base, "POST", karma_yolu, sahip, kotu)[0], 400, kotu)
+        self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels/999/karma", sahip, {"katman": 3})[0], 404)
+        self.assertEqual(call(self.base, "POST", karma_yolu, yonetici,
+                              {"katman": 4, "esikler": {"nefret": 2, "kufur_argo": 0}})[0], 200)
+        with as_channel_mod():
+            self.assertEqual(call(self.base, "POST", f"/teams/{tid}/channels", yonetici, {"slug": "yayinci-c"})[0], 200)
+        kanal = call(self.base, "GET", f"/teams/{tid}", mod)[1]["channels"][0]
+        self.assertEqual(kanal["karma"], {"katman": 4, "esikler": {"kufur_argo": 0, "nefret": 2},
+                                          "varsayilan": app.karma.KATMANLAR[4][1]})
+
         # İzleyici listeyi görür ama ban atamaz, sıraya ekleyemez.
         self.assertEqual(call(self.base, "GET", f"/teams/{tid}/bans", izleyici)[0], 200)
         self.assertEqual(call(self.base, "POST", f"/teams/{tid}/bans", izleyici, {"username": "trol"})[0], 403)
@@ -2237,6 +2254,14 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(k.esikleri_dogrula({"nefret": 1, "cinsel": 5, "yok": 1, "spam_reklam": True, "kufur_argo": 2}),
                          {"nefret": 1, "kufur_argo": 2})
         self.assertEqual(k.esikleri_dogrula("bozuk"), {})
+        # Kanal ayarı: katman + etiket başına eşik; 0 o etiketi hiç göstermez.
+        self.assertEqual(k.esikleri_dogrula({"nefret": 0}), {"nefret": 0})
+        self.assertEqual(k.kanal_esikleri(), k.KATMANLAR[3][1])
+        self.assertEqual(k.kanal_esikleri(9), k.KATMANLAR[3][1])
+        esik = k.kanal_esikleri(3, {"nefret": 2, "cinsel": 0, "kufur_argo": 1})
+        self.assertEqual((esik["nefret"], "cinsel" in esik, esik["kufur_argo"]), (2, False, 1))
+        self.assertEqual(k.isaretli({"nefret": 1, "cinsel": 3, "kufur_argo": 1}, esik), ["kufur_argo"])
+        self.assertEqual(k.KATMANLAR[3][1]["nefret"], 1)                             # katmanın kendisi değişmez
 
         # Aday olmayan biçim spamı Haiku'ya gitmeden etiketli kaydedilir.
         kanal, now = 9002, int(time.time())

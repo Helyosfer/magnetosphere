@@ -520,6 +520,7 @@ function renderTeam() {
         await loadBans();
       });
       item.append(remove);
+      if (c.karma) item.append(karmaSettings(team, c));
     }
     return item;
   }));
@@ -564,6 +565,48 @@ function renderTeam() {
     }
     return item;
   }));
+}
+
+// Kanalın şüpheli mesaj önerileri ayarı: sıkılık katmanı, istenirse konu başına eşik (0 = gösterme).
+const KARMA_LABELS = ["spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet", "nefret", "cinsel",
+  "trol_provokasyon", "kufur_argo", "baglanti", "bicim_spami"];
+const karmaOpen = new Set();   // ekip yeniden çizilince açık kalacak kanal ayarları
+
+function karmaSettings(team, c) {
+  const { katman, esikler, varsayilan } = c.karma;
+  const levelName = (k) => t("karmaLevelNames")[k - 1];
+  const fromName = (v) => (v ? t("karmaFrom")[v - 1] : t("karmaOff"));
+  const box = el("details", { className: "karma-set", open: karmaOpen.has(c.broadcaster_id) });
+  box.ontoggle = () => (box.open ? karmaOpen.add(c.broadcaster_id) : karmaOpen.delete(c.broadcaster_id));
+  const save = (next) => run(null, async () => {
+    try {
+      await api("POST", `/teams/${team.id}/channels/${c.broadcaster_id}/karma`, next);
+    } finally {
+      await loadTeam();   // hata olursa seçim kayıtlı haline döner
+    }
+  });
+  const level = el("select", { className: "small", ariaLabel: t("karmaLevel") },
+    ...[1, 2, 3, 4, 5].map((k) => el("option", { value: k, textContent: levelName(k), selected: k === katman })));
+  level.onchange = () => save({ katman: Number(level.value), esikler });
+  const rows = KARMA_LABELS.map((e) => {
+    const label = t("karmaLabels")[e];
+    const select = el("select", { className: "small", ariaLabel: label },
+      el("option", { value: "", textContent: t("karmaDefault", fromName(varsayilan[e] || 0)), selected: !(e in esikler) }),
+      ...[1, 2, 3, 0].map((v) => el("option", { value: v, textContent: fromName(v), selected: esikler[e] === v })));
+    select.onchange = () => {
+      const next = { ...esikler };
+      if (select.value === "") delete next[e];
+      else next[e] = Number(select.value);
+      save({ katman, esikler: next });
+    };
+    return el("li", {}, el("span", { className: "grow", textContent: label }), select);
+  });
+  box.append(
+    el("summary", { textContent: t("karmaSummary", levelName(katman), Object.keys(esikler).length) }),
+    el("p", { className: "muted small", textContent: t("karmaNote") }),
+    el("div", { className: "row" }, el("span", { className: "grow", textContent: t("karmaLevel") }), level),
+    el("ul", { className: "karma-labels" }, ...rows));
+  return box;
 }
 
 async function loadTeam() {

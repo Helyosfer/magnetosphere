@@ -168,11 +168,28 @@ def katmanda(etiketler, katman, seviyeler=None):
 
 
 def esikleri_dogrula(ham):
-    """Kanalın kendi seçtiği eşikler: bilinen etiket -> 1-3; geçersiz girdiler atılır."""
+    """Kanalın kendi seçtiği eşikler: bilinen etiket -> 1-3 (bu seviyeden itibaren göster) ya da 0 (hiç gösterme);
+    geçersiz girdiler atılır."""
     if not isinstance(ham, dict):
         return {}
     return {e: v for e, v in ham.items() if e in ETIKETLER + KOD_ETIKETLERI and isinstance(v, int)
-            and not isinstance(v, bool) and 1 <= v <= 3}
+            and not isinstance(v, bool) and 0 <= v <= 3}
+
+
+# Kanal bir katman seçmediyse önerilen katman geçerlidir.
+VARSAYILAN_KATMAN = 3
+
+
+def kanal_esikleri(katman=None, ozel=None):
+    """Kanalın etkin eşikleri: seçtiği katman, üstüne kanalın etiket başına eşikleri (0 = o etiket gösterilmez).
+    Ör. sakin bir kanal önerilen katmanda kalıp hafif nefreti gizlemek için {"nefret": 2} seçer."""
+    esik = dict(KATMANLAR.get(katman, KATMANLAR[VARSAYILAN_KATMAN])[1])
+    for e, v in esikleri_dogrula(ozel).items():
+        if v:
+            esik[e] = v
+        else:
+            esik.pop(e, None)
+    return esik
 
 
 EMOTE_ETIKETI = re.compile(r"\[emote:[^\]]*\]")
