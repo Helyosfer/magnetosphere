@@ -1528,15 +1528,16 @@ KARMA_TARAMA = 20000        # bir yanıtta taranan en fazla etiketli kayıt (ço
 def team_karma(req, team_id):
     """Ekibin kanallarında son saatlerde işaretlenen mesajlar, her kanalın kendi eşiğine göre (en yeni önce).
 
-    after: yalnızca bundan sonra işaretlenenler (panel açıkken yeni gelenleri çekmek için).
+    after: yalnızca bundan sonra işaretlenenler. channel: yalnızca bu kanal (Kick sohbetindeki rozetler için).
     """
     team = team_for(req, team_id)
     if not karma_acik(team["id"]):
         raise ApiError(403, "Bu ekipte mesaj denetimi açık değil")
+    only = req.query.get("channel", "").lower()
     esikler, slugs = {}, {}
     for c in req.db.execute("SELECT * FROM channels WHERE team_id = ?", (team["id"],)):
         ayar = kanal_karma(c)
-        if ayar["katman"]:
+        if ayar["katman"] and (not only or c["slug"].lower() == only):
             esikler[c["broadcaster_id"]] = karma.kanal_esikleri(ayar["katman"], ayar["esikler"])
             slugs[c["broadcaster_id"]] = c["slug"]
     after = req.query.get("after", "")

@@ -97,3 +97,76 @@ chrome.contextMenus.onClicked.addListener((info) => {
     height: 680,
   });
 });
+
+// Kick sohbetindeki "Şüpheli" rozetleri: sayfadaki betik (kick.js) işaretlenen mesajları ve moderasyon
+// işlemlerini buradan ister. Token sayfaya hiç verilmez; istekler yalnızca buradan gider.
+const KICK_TEAM_TTL = 60_000;
+const kickTeams = new Map();   // ekip kimliği -> { at, team }
+
+async function kickApi(method, path, body) {
+  const { token, server = DEFAULT_SERVER } = await chrome.storage.local.get(["token", "server"]);
+  if (!token || serverUrlProblem(server)) return null;
+  const res = await fetch(server + path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Accept-Language": LANG,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || t("serverDown", res.status));
+  return data;
+}
+
+async function kickTeam(id) {
+  const hit = kickTeams.get(id);
+  if (hit && Date.now() - hit.at < KICK_TEAM_TTL) return hit.team;
+  const team = await kickApi("GET", `/teams/${id}`);
+  kickTeams.set(id, { at: Date.now(), team });
+  return team;
+}
+
+// Kanalı içeren ve mesaj denetimi açık ilk ekip: önce panelde seçili ekip, sonra diğerleri.
+async function kickTeamFor(slug) {
+  const me = await kickApi("GET", "/me");
+  if (!me) return null;
+  const { teamId } = await chrome.storage.local.get("teamId");
+  const ids = me.teams.map((x) => x.id).sort((a, b) => (b === teamId) - (a === teamId));
+  for (const id of ids) {
+    const team = await kickTeam(id);
+    const channel = team?.karma && team.channels.find((c) => c.slug.toLowerCase() === slug);
+    if (channel) return { team, channel };
+  }
+  return null;
+}
+
+const ROLE_RANK_BG = { viewer: 0, mod: 1, admin: 2, owner: 3 };
+
+async function kickMessage(msg) {
+  await loadLang();
+  const slug = String(msg.slug || "").toLowerCase();
+  if (!/^[a-z0-9_-]{1,64}$/.test(slug)) return { off: true };
+  const found = await kickTeamFor(slug);
+  if (!found) return { off: true };
+  const { team, channel } = found;
+  if (msg.type === "kickFlags") {
+    const data = await kickApi("GET", `/teams/${team.id}/karma?channel=${encodeURIComponent(slug)}`);
+    return { items: data?.items || [], canMod: ROLE_RANK_BG[team.role || "mod"] >= ROLE_RANK_BG.mod, lang: LANG };
+  }
+  // kickAction: yalnızca bu kanalda süreli uzaklaştırma (duration dakika) ya da kalıcı ban (duration null).
+  const duration = msg.duration === null ? null : Number(msg.duration);
+  if (typeof msg.username !== "string" || !/^[A-Za-z0-9_.-]{1,64}$/.test(msg.username)
+      || !(duration === null || [10, 60].includes(duration))) throw new Error(t("serverInvalid"));
+  await kickApi("POST", `/teams/${team.id}/bans`, {
+    username: msg.username, duration, channels: [channel.broadcaster_id], reason: String(msg.reason || "").slice(0, 100),
+  });
+  return { ok: true };
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!["kickFlags", "kickAction"].includes(msg?.type) || !sender.tab) return;
+  kickMessage(msg).then(sendResponse, (e) => sendResponse({ error: String(e.message || e) }));
+  return true;
+});

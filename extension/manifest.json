@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Magnetosphere",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "__MSG_description__",
   "default_locale": "en",
   "homepage_url": "https://github.com/Helyosfer/magnetosphere",
@@ -23,6 +23,14 @@
   "externally_connectable": {
     "matches": ["https://magnetosphere.helyosfer.me/*"]
   },
+  "content_scripts": [
+    {
+      "matches": ["https://kick.com/*"],
+      "js": ["i18n.js", "kick.js"],
+      "css": ["kick.css"],
+      "run_at": "document_idle"
+    }
+  ],
   "background": {
     "service_worker": "background.js"
   },

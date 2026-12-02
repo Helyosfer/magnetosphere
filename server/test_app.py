@@ -1375,6 +1375,9 @@ class CrossBanTest(unittest.TestCase):
             # Sıkı katman + özel eşikler: nefret 2'den, küfür hiç gösterilmez.
             self.assertEqual(liste(), [("mesaj 3", {"nefret": 3}), ("mesaj 2", {"tehdit_siddet": 3})])
             call(self.base, "POST", karma_yolu, sahip, {"katman": 3, "esikler": {}})
+            kanal_slug = call(self.base, "GET", f"/teams/{tid}", mod)[1]["channels"][0]["slug"]
+            self.assertEqual(len(call(self.base, "GET", f"/teams/{tid}/karma?channel={kanal_slug.upper()}", mod)[1]["items"]), 3)
+            self.assertEqual(call(self.base, "GET", f"/teams/{tid}/karma?channel=baska", mod)[1]["items"], [])
             self.assertEqual(liste(), [("mesaj 3", {"nefret": 3}), ("mesaj 2", {"tehdit_siddet": 3}), ("mesaj 0", {"nefret": 1})])
             call(self.base, "POST", karma_yolu, sahip, {"katman": 0})
             self.assertEqual(liste(), [])

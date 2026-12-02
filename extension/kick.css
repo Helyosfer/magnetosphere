@@ -1,0 +1,28 @@
+/* Kick sohbetine eklenen "Şüpheli" rozeti ve menüsü. Kick'in sınıflarıyla çakışmasın diye hepsi mgs- önekli. */
+.mgs-flag {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0 4px 0 2px; padding: 0 7px; height: 17px;
+  border: 0; border-radius: 9px; vertical-align: 1px; cursor: pointer;
+  font: 600 10.5px/17px system-ui, sans-serif; letter-spacing: .02em; white-space: nowrap;
+  color: #0b0e14; background: #42c8ff;
+}
+.mgs-flag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
+.mgs-flag.mgs-sev-2 { background: #ffb454; }
+.mgs-flag.mgs-sev-3 { background: #ff5d6c; color: #fff; }
+.mgs-flag:hover { filter: brightness(1.12); }
+.mgs-pop {
+  position: fixed; z-index: 2147483000; width: 240px; padding: 10px 12px; box-sizing: border-box;
+  background: #131822; color: #e6ebf2; border: 1px solid #263042; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font: 12px/1.4 system-ui, sans-serif;
+}
+.mgs-pop-title { font-weight: 700; font-size: 13px; overflow-wrap: anywhere; }
+.mgs-pop-why { margin-top: 2px; color: #8491a5; }
+.mgs-pop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mgs-pop-actions button {
+  flex: 1 1 auto; padding: 5px 8px; border: 1px solid #263042; border-radius: 7px; cursor: pointer;
+  background: #1a2130; color: #e6ebf2; font: 600 12px system-ui, sans-serif;
+}
+.mgs-pop-actions button:hover:not(:disabled) { border-color: #5cf2a5; }
+.mgs-pop-actions button.mgs-danger { background: #cf2f44; border-color: #cf2f44; color: #fff; }
+.mgs-pop-actions button:disabled { opacity: .55; cursor: default; }
+.mgs-pop-status { margin-top: 6px; color: #8491a5; }
+.mgs-pop-status:empty { display: none; }
