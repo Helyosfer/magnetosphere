@@ -2198,12 +2198,26 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(k.bicim_seviyesi("[emote:1:a] " * 3 + "güzel"), 0)
         self.assertEqual(k.bicim_seviyesi("z̶̷a̸̹l̺̻go"), 2)
         self.assertEqual(k.bicim_seviyesi("!!!!!!!!!!????????........"), 1)
-        # Biçimi kodla işaretlenen mesajda Haiku'nun hafif trol etiketi düşer, ağır olanı kalır.
-        self.assertEqual(k.kod_etiketleri("BASMAYIN BASMAYIN BASMAYIN", ["trol_provokasyon"], {"trol_provokasyon": 1}),
+        # Trol yalnızca koddan gelir: Haiku'nun trol etiketi düşer, tekrar seli ve sembol resmi trol 1 olur.
+        self.assertEqual(k.kod_etiketleri("BASMAYIN BASMAYIN BASMAYIN", ["trol_provokasyon"], {"trol_provokasyon": 2}),
                          (["bicim_spami"], {"bicim_spami": 1}))
-        self.assertEqual(k.kod_etiketleri("BASMAYIN BASMAYIN BASMAYIN", ["trol_provokasyon"], {"trol_provokasyon": 2})[1],
-                         {"trol_provokasyon": 2, "bicim_spami": 1})
         self.assertEqual(k.kod_etiketleri("sakin mesaj", ["nefret"], {"nefret": 1}), (["nefret"], {"nefret": 1}))
+        self.assertTrue(k.tekrar_seli("havuza atla " * 10))
+        self.assertTrue(k.tekrar_seli("⣿⣀" * 8))
+        self.assertFalse(k.tekrar_seli("gol gol gol"))
+        self.assertFalse(k.tekrar_seli("abi bu araba çok hızlı gidiyor ama virajda biraz zorlanıyor sanki"))
+        self.assertEqual(k.kod_etiketleri("uyu " * 9, [], {})[1], {"trol_provokasyon": 1})
+        # Sohbette olmayan bilinen ada yönelik hedefli hakaret düşer; birine seslenilen mesajda kalır.
+        eski = (k.on_suzgec.HEDEF_DISI, k.on_suzgec.TROL_KOPYA)
+        try:
+            k.on_suzgec.HEDEF_DISI = k.on_suzgec._k("oyuncux")
+            k.on_suzgec.TROL_KOPYA = k.on_suzgec._k("tek izleyicin")
+            sev = {"hedefli_hakaret": 1, "kufur_argo": 1}
+            self.assertEqual(k.kod_etiketleri("oyuncux çöpsün aq", list(sev), sev)[1], {"kufur_argo": 1})
+            self.assertEqual(k.kod_etiketleri("@ali oyuncux gibisin aq", list(sev), sev)[1], sev)
+            self.assertEqual(k.kod_etiketleri("ben senin tek izleyicinim", [], {})[1], {"trol_provokasyon": 1})
+        finally:
+            k.on_suzgec.HEDEF_DISI, k.on_suzgec.TROL_KOPYA = eski
         # Katmanlar: aynı etiket seviyesine göre bir katmanda görünür, ötekinde görünmez.
         self.assertFalse(k.katmanda(["cinsel"], 2, {"cinsel": 1}))
         self.assertTrue(k.katmanda(["cinsel"], 4, {"cinsel": 1}))
@@ -2224,17 +2238,19 @@ class CrossBanTest(unittest.TestCase):
         db = app.connect()
         try:
             with app.transaction(db):
-                for mid, text in (("b1", "GEEELLLL HARİKA OYNADIN KANKAAA"), ("b2", "harika oynadın kanka")):
+                for mid, text in (("b1", "GEEELLLL HARİKA OYNADIN KANKAAA"), ("b2", "harika oynadın kanka"),
+                                  ("b3", "zıpla zıpla " * 6)):
                     app.store_chat(db, {"message_id": mid, "content": text,
                                         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
                                         "broadcaster": {"user_id": kanal, "username": "kanal-bicim",
                                                         "channel_slug": "kanal-bicim"},
                                         "sender": {"user_id": 9_200_001, "username": "izleyici", "is_verified": False,
                                                    "identity": {"badges": []}}}, now, {kanal})
-            kayit = db.execute("SELECT message_id, durum, etiketler, seviyeler FROM karma_kayit WHERE broadcaster_id = ?",
-                               (kanal,)).fetchall()
+            kayit = db.execute("SELECT message_id, durum, etiketler, seviyeler FROM karma_kayit WHERE broadcaster_id = ? "
+                               "ORDER BY message_id", (kanal,)).fetchall()
             self.assertEqual([tuple(r) for r in kayit],
-                             [("b1", "tamam", '["bicim_spami"]', '{"bicim_spami": 1}')])
+                             [("b1", "tamam", '["bicim_spami"]', '{"bicim_spami": 1}'),
+                              ("b3", "tamam", '["trol_provokasyon"]', '{"trol_provokasyon": 1}')])
             app.forget_chatter(db, 9_200_001)
             self.assertIsNone(db.execute("SELECT 1 FROM karma_kayit WHERE broadcaster_id = ?", (kanal,)).fetchone())
         finally:

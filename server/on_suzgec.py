@@ -56,12 +56,12 @@ YAPISAL_SPAM = [
     re.compile(r"\*{3,}"),
 ]
 GRUPLAR = ("spam", "hakaret", "tehdit", "nefret", "cinsel", "kufur")
-KURALLAR, SIKISIK_SPAM, HEDEF, KAYNAK = {}, None, None, ""
+KURALLAR, SIKISIK_SPAM, HEDEF, HEDEF_DISI, TROL_KOPYA, KAYNAK = {}, None, None, None, None, ""
 
 
 def kurallari_yukle(yol=None):
     """Kelime listelerini dosyadan yükler; yol verilmezse gerçek dosya, o yoksa örnek dosya. Kaynağı döndürür."""
-    global KURALLAR, SIKISIK_SPAM, HEDEF, KAYNAK
+    global KURALLAR, SIKISIK_SPAM, HEDEF, HEDEF_DISI, TROL_KOPYA, KAYNAK
     if yol is None:
         yol = GERCEK if os.path.exists(GERCEK) else ORNEK
         if yol == ORNEK:
@@ -75,6 +75,9 @@ def kurallari_yukle(yol=None):
     KURALLAR = kurallar
     SIKISIK_SPAM = re.compile("|".join(sikisik)) if sikisik else None
     HEDEF = _k(*(veri.get("hedef") or [r"@kullanici", r"<kullanici>", r"<kanal>"]))
+    # Sohbette olmayan bilinen adlar (maçtaki oyuncular, oyun karakterleri, kamusal kişiler) ve bilinen trol kopyaları.
+    HEDEF_DISI = _k(*veri["hedef_disi"]) if veri.get("hedef_disi") else None
+    TROL_KOPYA = _k(*veri["trol_kopya"]) if veri.get("trol_kopya") else None
     KAYNAK = yol
     return yol
 

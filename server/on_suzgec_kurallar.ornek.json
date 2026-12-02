@@ -1,5 +1,5 @@
 {
- "_aciklama": "Örnek liste. Gerçek liste depoda değildir; ON_SUZGEC_KURALLARI ile ya da server/on_suzgec_kurallar.json adıyla verilir. Her öğe büyük-küçük harf duyarsız bir düzenli ifade parçasıdır; metin önce sadeleştirilir (küçük harf, Türkçe harfler Latin, Kiril benzerleri Latin, tekrar eden harfler tekil).",
+ "_aciklama": "Örnek liste. Gerçek liste depoda değildir; ON_SUZGEC_KURALLARI ile ya da server/on_suzgec_kurallar.json adıyla verilir. Her öğe büyük-küçük harf duyarsız bir düzenli ifade parçasıdır; metin önce sadeleştirilir (küçük harf, Türkçe harfler Latin, Kiril benzerleri Latin, tekrar eden harfler tekil). hedef_disi: sohbette olmayan bilinen adlar (bunlara yönelik hakaret hedefli sayılmaz); trol_kopya: bilinen trol kopya metinleri.",
  "gruplar": {
   "spam": [
    "bet\\b",
@@ -49,5 +49,7 @@
   "senin",
   "you\\b",
   "your\\b"
- ]
+ ],
+ "hedef_disi": [],
+ "trol_kopya": []
 }

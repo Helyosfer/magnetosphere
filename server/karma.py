@@ -10,6 +10,7 @@ import os
 import re
 import unicodedata
 
+import on_suzgec
 from on_suzgec import gecerli_etiketler
 
 MODEL = "claude-haiku-5-5"
@@ -194,14 +195,36 @@ def bicim_seviyesi(metin):
     return 0
 
 
+SEMBOL_RESMI = re.compile(r"[⠀-⣿]{12,}|[\U00012000-\U0001247f]{8,}")     # braille ya da çivi yazısı resmi
+
+
+def tekrar_seli(metin):
+    """Sohbeti doldurmak için aynı ifadenin uzun tekrarı ("X yap X yap X yap ...") ya da sembol resmi."""
+    if SEMBOL_RESMI.search(metin):
+        return True
+    k = EMOTE_ETIKETI.sub(" ", metin).lower().split()
+    if len(k) >= 8:
+        for n in (1, 2, 3):
+            parca = [" ".join(k[i:i + n]) for i in range(0, len(k) - n + 1, n)]
+            if max(parca.count(p) for p in set(parca)) >= 5 and len(set(parca)) <= 3:
+                return True
+    t = re.sub(r"\s", "", EMOTE_ETIKETI.sub("", metin))
+    return len(t) >= 40 and any(t.count(t[i:i + 5]) >= 6 for i in range(min(len(t) - 5, 20)))
+
+
 def kod_etiketleri(metin, etiketler, seviyeler):
-    """Haiku sonucuna kodla bulunan biçim spamını ekler. Biçimi zaten kodla işaretlenen mesajda Haiku'nun hafif trol
-    etiketi (çoğunlukla büyük harf ya da emote selini trol sayması) düşer."""
+    """Haiku sonucunu kod kurallarıyla düzeltir. Doğrulanmış örneklerde Haiku'nun trol etiketi çoğunlukla yanlış
+    çıktığı için trol yalnızca koddan gelir (tekrar seli, sembol resmi, bilinen trol kopyası). Sohbette olmayan
+    bilinen bir ada (maçtaki oyuncu, oyun karakteri, kamusal kişi) yönelik ve kimseye seslenmeyen mesajda hedefli
+    hakaret düşer. Biçim spamı eklenir."""
+    seviyeler = {e: v for e, v in seviyeler.items() if e != "trol_provokasyon"}
+    t = on_suzgec.katla(metin)
+    if tekrar_seli(metin) or (on_suzgec.TROL_KOPYA is not None and on_suzgec.TROL_KOPYA.search(t)):
+        seviyeler["trol_provokasyon"] = 1
+    if ("hedefli_hakaret" in seviyeler and on_suzgec.HEDEF_DISI is not None and on_suzgec.HEDEF_DISI.search(t)
+            and not on_suzgec.SESLENME.search(metin)):
+        del seviyeler["hedefli_hakaret"]
     b = bicim_seviyesi(metin)
-    if not b:
-        return etiketler, seviyeler
-    seviyeler = dict(seviyeler)
-    if seviyeler.get("trol_provokasyon") == 1:
-        del seviyeler["trol_provokasyon"]
-    seviyeler["bicim_spami"] = b
+    if b:
+        seviyeler["bicim_spami"] = b
     return sorted(seviyeler), seviyeler
