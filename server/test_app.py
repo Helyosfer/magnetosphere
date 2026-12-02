@@ -2207,6 +2207,10 @@ class CrossBanTest(unittest.TestCase):
         self.assertFalse(k.tekrar_seli("gol gol gol"))
         self.assertFalse(k.tekrar_seli("abi bu araba çok hızlı gidiyor ama virajda biraz zorlanıyor sanki"))
         self.assertEqual(k.kod_etiketleri("uyu " * 9, [], {})[1], {"trol_provokasyon": 1})
+        # Hedefli hakaret yoksa nefret/cinsel hafif kalır; birine yönelikse seviyesi korunur.
+        self.assertEqual(k.kod_etiketleri("x", [], {"nefret": 2, "cinsel": 3})[1], {"nefret": 1, "cinsel": 1})
+        sev = {"nefret": 2, "hedefli_hakaret": 2}
+        self.assertEqual(k.kod_etiketleri("x", list(sev), sev)[1], sev)
         # Sohbette olmayan bilinen ada yönelik hedefli hakaret düşer; birine seslenilen mesajda kalır.
         eski = (k.on_suzgec.HEDEF_DISI, k.on_suzgec.TROL_KOPYA)
         try:

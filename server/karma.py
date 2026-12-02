@@ -216,7 +216,8 @@ def kod_etiketleri(metin, etiketler, seviyeler):
     """Haiku sonucunu kod kurallarıyla düzeltir. Doğrulanmış örneklerde Haiku'nun trol etiketi çoğunlukla yanlış
     çıktığı için trol yalnızca koddan gelir (tekrar seli, sembol resmi, bilinen trol kopyası). Sohbette olmayan
     bilinen bir ada (maçtaki oyuncu, oyun karakteri, kamusal kişi) yönelik ve kimseye seslenmeyen mesajda hedefli
-    hakaret düşer. Biçim spamı eklenir."""
+    hakaret düşer. Hedefli hakaret yoksa nefret ve cinsel HEDEFSIZ_UST seviyesini aşmaz: birine yönelmeyen ırk
+    kelimesi ya da cinsel söz hafif sayılır. Biçim spamı eklenir."""
     seviyeler = {e: v for e, v in seviyeler.items() if e != "trol_provokasyon"}
     t = on_suzgec.katla(metin)
     if tekrar_seli(metin) or (on_suzgec.TROL_KOPYA is not None and on_suzgec.TROL_KOPYA.search(t)):
@@ -224,6 +225,10 @@ def kod_etiketleri(metin, etiketler, seviyeler):
     if ("hedefli_hakaret" in seviyeler and on_suzgec.HEDEF_DISI is not None and on_suzgec.HEDEF_DISI.search(t)
             and not on_suzgec.SESLENME.search(metin)):
         del seviyeler["hedefli_hakaret"]
+    if "hedefli_hakaret" not in seviyeler:
+        for e, ust in HEDEFSIZ_UST.items():
+            if e in seviyeler:
+                seviyeler[e] = min(seviyeler[e], ust)
     b = bicim_seviyesi(metin)
     if b:
         seviyeler["bicim_spami"] = b
