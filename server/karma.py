@@ -23,7 +23,7 @@ ETIKETLER = ["spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet"
 KOD_ETIKETLERI = ["baglanti"]
 # Reklam ve dolandırıcılık etiketi, Haiku'nun güven puanı bunun altındaysa geçerlidir. Gerçek reklamlar çok düşük
 # puan alır; puanı orta düzeyde kalan "belki tanıtımdır" tahminleri moderatöre gösterilmez.
-SPAM_GUVEN = 30
+SPAM_GUVEN = 20
 SADECE_BAGLANTI = re.compile(r"^(\s|<link>|\[emote:[^\]]*\]|@kullanici)*<link>(\s|<link>|\[emote:[^\]]*\])*$")
 # Sıkılık katmanları: her katman bir öncekinin etiketlerine yenilerini ekler.
 KATMANLAR = {
