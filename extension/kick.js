@@ -122,15 +122,18 @@
     const top = Math.max(...Object.values(item.labels));
     const card = document.createElement("div");
     card.className = `mgs-toast mgs-sev-${top}`;
-    card.title = labelText(item);
     const open = document.createElement("button");
     open.type = "button";
     open.className = "mgs-toast-open";
+    const line = document.createElement("span");
+    line.className = "mgs-toast-line";
     const name = document.createElement("b");
     name.textContent = item.username;
-    const text = document.createElement("span");
-    text.textContent = plain(item.content);
-    open.append(name, text);
+    line.append(name, plain(item.content));
+    const why = document.createElement("span");
+    why.className = "mgs-toast-why";
+    why.textContent = labelText(item);
+    open.append(line, why);
     open.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();

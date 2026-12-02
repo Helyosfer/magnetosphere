@@ -1,55 +1,61 @@
-/* Kick sohbetine eklenen "Şüpheli" rozeti ve menüsü. Kick'in sınıflarıyla çakışmasın diye hepsi mgs- önekli. */
+/* Kick sohbetine eklenen "Şüpheli" rozeti, bildirimi ve menüsü. Kick'in sınıflarıyla çakışmasın diye hepsi mgs- önekli.
+   Yazı tipi Kick'ten alınır, yüzeyler Kick'in gri tonlarında: eklenti sohbetin parçası gibi durur.
+   Renk yalnızca şiddeti taşır: hafif gri, orta kehribar, ağır kırmızı. */
 .mgs-flag {
-  display: inline-flex; align-items: center; gap: 4px; margin: 0 4px 0 2px; padding: 0 7px; height: 17px;
-  border: 0; border-radius: 9px; vertical-align: 1px; cursor: pointer;
-  font: 600 10.5px/17px system-ui, sans-serif; letter-spacing: .02em; white-space: nowrap;
-  color: #0b0e14; background: #42c8ff;
+  display: inline-block; margin: 0 5px 0 3px; padding: 0 7px; height: 16px;
+  border: 0; border-radius: 8px; vertical-align: 1px; cursor: pointer;
+  font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap;
+  color: #c3c8cf; background: rgba(255, 255, 255, .1);
 }
-.mgs-flag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
-.mgs-flag.mgs-sev-2 { background: #ffb454; }
-.mgs-flag.mgs-sev-3 { background: #ff5d6c; color: #fff; }
-.mgs-flag:hover { filter: brightness(1.12); }
+.mgs-flag.mgs-sev-2 { color: #ffb454; background: rgba(255, 180, 84, .16); }
+.mgs-flag.mgs-sev-3 { color: #fff; background: #cf2f44; }
+.mgs-flag:hover { filter: brightness(1.15); }
+.mgs-flag:focus-visible, .mgs-toast button:focus-visible, .mgs-pop button:focus-visible { outline: 2px solid #ecedee; outline-offset: 1px; }
+
 .mgs-pop {
-  position: fixed; z-index: 2147483000; width: 240px; padding: 10px 12px; box-sizing: border-box;
-  background: #131822; color: #e6ebf2; border: 1px solid #263042; border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font: 12px/1.4 system-ui, sans-serif;
+  position: fixed; z-index: 2147483000; width: 232px; padding: 10px; box-sizing: border-box;
+  background: #17191c; color: #ecedee; border: 1px solid #2f3237; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5); font-size: 12px; line-height: 1.4;
 }
 .mgs-pop-title { font-weight: 700; font-size: 13px; overflow-wrap: anywhere; }
-.mgs-pop-why { margin-top: 2px; color: #8491a5; }
-.mgs-pop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mgs-pop-why { margin-top: 1px; color: #8d939c; }
+.mgs-pop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
 .mgs-pop-actions button {
-  flex: 1 1 auto; padding: 5px 8px; border: 1px solid #263042; border-radius: 7px; cursor: pointer;
-  background: #1a2130; color: #e6ebf2; font: 600 12px system-ui, sans-serif;
+  padding: 6px 8px; border: 1px solid #2f3237; border-radius: 5px; cursor: pointer;
+  background: #1f2125; color: #ecedee; font: inherit; font-weight: 600;
 }
-.mgs-pop-actions button:hover:not(:disabled) { border-color: #5cf2a5; }
-.mgs-pop-actions button.mgs-danger { background: #cf2f44; border-color: #cf2f44; color: #fff; }
-.mgs-pop-actions button:disabled { opacity: .55; cursor: default; }
-.mgs-pop-status { margin-top: 6px; color: #8491a5; }
+.mgs-pop-actions button:hover:not(:disabled) { background: #282b30; }
+/* Kalıcı ban: önce sakin durur, ilk tıklamadan sonra ("Emin misin?") dolu kırmızıya döner. */
+.mgs-pop-actions button.mgs-danger { grid-column: 1 / -1; background: none; border-color: rgba(255, 93, 108, .45); color: #ff8a95; }
+.mgs-pop-actions button.mgs-danger:hover:not(:disabled) { background: rgba(255, 93, 108, .1); }
+.mgs-pop-actions button.mgs-danger[data-sure] { background: #cf2f44; border-color: #cf2f44; color: #fff; }
+.mgs-pop-actions button:disabled { opacity: .5; cursor: default; }
+.mgs-pop-status { margin-top: 8px; color: #8d939c; }
 .mgs-pop-status:empty { display: none; }
 
 /* Satırı ekrandan kaymış işaretler için sohbetin üstündeki bildirimler. */
 .mgs-feed {
-  position: fixed; z-index: 2147482999; display: flex; flex-direction: column; gap: 6px;
+  position: fixed; z-index: 2147482999; display: flex; flex-direction: column; gap: 4px;
   pointer-events: none; box-sizing: border-box;
 }
 .mgs-toast {
-  --sev: #42c8ff;
-  display: flex; align-items: stretch; pointer-events: auto; overflow: hidden;
-  background: #131822; color: #e6ebf2; border: 1px solid #263042; border-left: 4px solid var(--sev);
-  border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); animation: mgs-in .18s ease-out;
+  display: flex; align-items: flex-start; pointer-events: auto;
+  background: #17191c; color: #ecedee; border: 1px solid #2f3237; border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45); animation: mgs-in .16s ease-out;
 }
-.mgs-toast.mgs-sev-2 { --sev: #ffb454; }
-.mgs-toast.mgs-sev-3 { --sev: #ff5d6c; }
 .mgs-toast-open {
-  flex: 1; min-width: 0; display: flex; gap: 6px; align-items: baseline; padding: 6px 4px 6px 9px;
-  border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: 12px/1.35 system-ui, sans-serif;
+  flex: 1; min-width: 0; display: block; padding: 7px 0 7px 10px;
+  border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; font-size: 12.5px; line-height: 1.35;
 }
-.mgs-toast-open b { flex: none; color: var(--sev); font-weight: 700; }
-.mgs-toast-open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mgs-toast-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mgs-toast-line b { margin-right: 6px; font-weight: 700; }
+.mgs-toast-why { display: block; margin-top: 1px; font-size: 11.5px; color: #8d939c; }
+.mgs-toast.mgs-sev-2 .mgs-toast-why { color: #ffb454; }
+.mgs-toast.mgs-sev-3 .mgs-toast-why { color: #ff8a95; }
+.mgs-toast-open:hover .mgs-toast-line b { text-decoration: underline; }
 .mgs-toast-close {
-  flex: none; width: 26px; border: 0; background: none; color: #8491a5; cursor: pointer; font: 16px/1 system-ui, sans-serif;
+  flex: none; width: 28px; height: 30px; border: 0; background: none; color: #8d939c; cursor: pointer; font-size: 16px; line-height: 1;
 }
-.mgs-toast-close:hover, .mgs-toast-open:hover b { filter: brightness(1.2); }
-.mgs-toast-close:hover { color: #e6ebf2; }
-@keyframes mgs-in { from { opacity: 0; transform: translateY(-6px); } }
+.mgs-toast-close:hover { color: #ecedee; }
+@keyframes mgs-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .mgs-toast { animation: none; } }
