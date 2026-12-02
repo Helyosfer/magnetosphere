@@ -1520,6 +1520,7 @@ def kanal_karma(c):
 
 KARMA_PENCERE = 6 * 3600     # şüpheli mesaj listesinin geriye baktığı süre
 KARMA_LISTE = 100            # bir yanıttaki en fazla şüpheli mesaj
+KARMA_TARAMA = 20000        # bir yanıtta taranan en fazla etiketli kayıt (çoğu kanal eşiğine takılıp elenir)
 
 
 def team_karma(req, team_id):
@@ -1545,7 +1546,7 @@ def team_karma(req, team_id):
             "u.username FROM karma_kayit k JOIN chat_messages m ON m.message_id = k.message_id "
             "LEFT JOIN chat_users u ON u.user_id = k.user_id WHERE k.durum = 'tamam' AND k.created_at > ? "
             f"AND k.broadcaster_id IN ({','.join('?' * len(esikler))}) AND k.etiketler NOT IN ('[]', '') "
-            "ORDER BY k.created_at DESC LIMIT 3000", (since, *esikler)).fetchall()
+            "ORDER BY k.created_at DESC LIMIT ?", (since, *esikler, KARMA_TARAMA)).fetchall()
         for r in rows:
             etiketler = json.loads(r["etiketler"] or "[]")
             seviyeler = json.loads(r["seviyeler"] or "null") or {e: karma.SEVIYE_SINIR.get(e, (1, 3))[1] for e in etiketler}
