@@ -1,4 +1,4 @@
-// Kick sohbetinde, ekibin mesaj denetiminin işaretlediği mesajların yanına "Şüpheli" rozeti koyar.
+// Kick sohbetinde, ekibin mesaj denetiminin işaretlediği mesajlarda kullanıcı adının önüne "Şüpheli" rozeti koyar.
 // Rozete tıklanınca neden işaretlendiği ve (moderatörlere) bu kanalda sustur/banla düğmeleri açılır.
 // İşaret mesajdan 20-40 sn sonra gelir; hızlı sohbette satır o arada ekrandan kaymış olur. Bu durumda işaret
 // sohbetin üstünde kısa bir bildirim olarak da gösterilir.
@@ -178,7 +178,7 @@
       const item = user && span && flags.get(`${user.title.toLowerCase()}\n${norm(rowText(span))}`);
       const badge = row.querySelector(".mgs-flag");
       if (badge && (!item || badge.dataset.id !== item.id)) badge.remove();
-      if (item && !(badge && badge.dataset.id === item.id)) user.after(makeBadge(item));
+      if (item && !(badge && badge.dataset.id === item.id)) user.before(makeBadge(item));
     }
   }
 
