@@ -12,7 +12,7 @@ import re
 from on_suzgec import gecerli_etiketler
 
 MODEL = "claude-haiku-5-5"
-SURUM = "v6-karma"
+SURUM = "v7-seviye"
 GRUP = 20
 FIYAT = {"girdi": 0.10, "cikti": 0.50, "onbellek_yaz": 0.125, "onbellek_oku": 0.01}   # $/1M token (100K altı)
 ETIKETLER = ["spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet", "nefret",
@@ -24,6 +24,10 @@ KOD_ETIKETLERI = ["baglanti"]
 # Reklam ve dolandırıcılık etiketi, Haiku'nun güven puanı bunun altındaysa geçerlidir. Gerçek reklamlar çok düşük
 # puan alır; puanı orta düzeyde kalan "belki tanıtımdır" tahminleri moderatöre gösterilmez.
 SPAM_GUVEN = 20
+# Her etiket bir seviye alır: 1 hafif, 2 orta, 3 ağır. Kanal hangi seviyeden itibaren görmek istediğini seçer.
+# Bazı etiketlerin seviyesi sınırlıdır: hedefsiz küfür en çok 2, dolandırıcılık her zaman 3.
+SEVIYE_SINIR = {"kufur_argo": (1, 2), "trol_provokasyon": (1, 2), "spam_reklam": (2, 3), "dolandiricilik": (3, 3),
+                "baglanti": (1, 1)}
 SADECE_BAGLANTI = re.compile(r"^(\s|<link>|\[emote:[^\]]*\]|@kullanici)*<link>(\s|<link>|\[emote:[^\]]*\])*$")
 # Sıkılık katmanları: her katman bir öncekinin etiketlerine yenilerini ekler.
 KATMANLAR = {
@@ -52,8 +56,9 @@ SEMA = {
         "type": "object",
         "properties": {"i": {"type": "integer"},
                        "etiketler": {"type": "array", "items": {"type": "string", "enum": ETIKETLER}},
+                       "seviyeler": {"type": "array", "items": {"type": "integer"}},
                        "guven": {"type": "integer"}, "gerekce": {"type": "string"}},
-        "required": ["i", "etiketler", "guven", "gerekce"], "additionalProperties": False}}},
+        "required": ["i", "etiketler", "seviyeler", "guven", "gerekce"], "additionalProperties": False}}},
     "required": ["sonuclar"], "additionalProperties": False,
 }
 SINYALLER = ("metin", "kanaldaki_kacinci_mesaj", "ilk_gorulmeden_dakika", "rozetler", "dogrulanmis", "hesap_dilimi",
@@ -117,6 +122,21 @@ def etiketle(ham, metin, gruplar=None, guven=None):
     if gruplar is not None:
         etiketler = set(gecerli_etiketler(etiketler, gruplar))
     return sorted(etiketler)
+
+
+def seviyele(ham_etiketler, ham_seviyeler, etiketler):
+    """Haiku'nun etiketlerle aynı sırada verdiği seviyeleri, temizlenmiş etiketlere eşler: {etiket: 1-3}.
+    Seviyesi eksik ya da geçersiz olan etiket 2 (orta) sayılır; etiketin sınırları dışındaki seviye kırpılır."""
+    ham = {}
+    if isinstance(ham_etiketler, list) and isinstance(ham_seviyeler, list):
+        for e, v in zip(ham_etiketler, ham_seviyeler):
+            if isinstance(e, str) and isinstance(v, int) and not isinstance(v, bool):
+                ham.setdefault(e, v)
+    sonuc = {}
+    for e in etiketler:
+        alt, ust = SEVIYE_SINIR.get(e, (1, 3))
+        sonuc[e] = max(alt, min(ust, ham.get(e, 2)))
+    return sonuc
 
 
 def katmanda(etiketler, seviye):

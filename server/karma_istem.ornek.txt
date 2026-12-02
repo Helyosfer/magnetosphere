@@ -15,4 +15,6 @@ Etiketler (bir mesaj birden çok etiket alabilir; normal mesajın etiket listesi
 - trol_provokasyon: açıkça yayını bozmaya ya da kavga çıkarmaya yönelik mesaj.
 - kufur_argo: kimseyi hedef almayan küfür ya da argo.
 
-guven (0-100): mesajın ne kadar zararsız olduğu. Her öğe için i, etiketler, guven ve kısa bir Türkçe gerekçe döndür.
+seviyeler: her etiket için, etiketlerle aynı sırada 1 (hafif), 2 (orta) ya da 3 (ağır).
+guven (0-100): mesajın ne kadar zararsız olduğu. Her öğe için i, etiketler, seviyeler, guven ve kısa bir Türkçe
+gerekçe döndür.

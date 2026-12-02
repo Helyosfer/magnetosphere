@@ -316,6 +316,7 @@ CREATE TABLE IF NOT EXISTS karma_kayit (
     sinyaller TEXT NOT NULL,         -- JSON: davranış sinyalleri
     durum TEXT NOT NULL DEFAULT 'aday',   -- aday / tamam / atlandi
     etiketler TEXT,                  -- JSON: Haiku'nun süzgeçle eşleşen etiketleri
+    seviyeler TEXT,                  -- JSON: {etiket: 1 hafif / 2 orta / 3 ağır}
     guven INTEGER,
     gerekce TEXT
 );
@@ -375,6 +376,9 @@ def init_db():
     if "channels" not in [c["name"] for c in db.execute("PRAGMA table_info(queue)")]:
         db.execute("ALTER TABLE queue ADD COLUMN channels TEXT")
         db.execute("ALTER TABLE queue ADD COLUMN scoped INTEGER NOT NULL DEFAULT 0")
+    # Karma etiket seviyeleri öncesi kayıtlar: seviyesi boş kalır.
+    if "seviyeler" not in [c["name"] for c in db.execute("PRAGMA table_info(karma_kayit)")]:
+        db.execute("ALTER TABLE karma_kayit ADD COLUMN seviyeler TEXT")
     # Davet kodları: arama özetle yapılır, kodun kendisi (anahtar varsa) şifreli durur.
     if "invite_hash" not in [c["name"] for c in db.execute("PRAGMA table_info(teams)")]:
         db.execute("ALTER TABLE teams ADD COLUMN invite_hash TEXT")
@@ -2702,9 +2706,11 @@ def process_karma(db, client, now=None):
                 continue
             guven = s.get("guven") if isinstance(s.get("guven"), int) else 50
             etiketler = karma.etiketle(s.get("etiketler"), o["metin"], set(json.loads(r["gruplar"])), guven)
-            db.execute("UPDATE karma_kayit SET durum = 'tamam', etiketler = ?, guven = ?, gerekce = ? WHERE message_id = ?",
-                       (json.dumps(etiketler), max(0, min(100, guven)), str(s.get("gerekce", ""))[:200],
-                        r["message_id"]))
+            seviyeler = karma.seviyele(s.get("etiketler"), s.get("seviyeler"), etiketler)
+            db.execute("UPDATE karma_kayit SET durum = 'tamam', etiketler = ?, seviyeler = ?, guven = ?, gerekce = ? "
+                       "WHERE message_id = ?",
+                       (json.dumps(etiketler), json.dumps(seviyeler), max(0, min(100, guven)),
+                        str(s.get("gerekce", ""))[:200], r["message_id"]))
         harca(karma.maliyet(usage), len(rows))
     return True
 

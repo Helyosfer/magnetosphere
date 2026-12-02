@@ -2193,6 +2193,13 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(app.karma.etiketle(["spam_reklam", "dolandiricilik", "kufur_argo"], "deneme",
                                             {"spam", "kufur"}, 45), ["kufur_argo"])
         self.assertEqual(app.karma.etiketle(["dolandiricilik"], "deneme", {"spam"}), ["dolandiricilik"])
+        # Seviyeler: etiketle aynı sırada gelir; eksik olan orta sayılır, sınır dışı olan kırpılır.
+        self.assertEqual(app.karma.seviyele(["cinsel", "kufur_argo"], [1, 3], ["cinsel", "kufur_argo"]),
+                         {"cinsel": 1, "kufur_argo": 2})
+        self.assertEqual(app.karma.seviyele(["dolandiricilik", "nefret"], [1], ["dolandiricilik", "nefret"]),
+                         {"dolandiricilik": 3, "nefret": 2})
+        self.assertEqual(app.karma.seviyele(["hedefli_hakaret"], "bozuk", ["hedefli_hakaret"]), {"hedefli_hakaret": 2})
+        self.assertEqual(app.karma.seviyele(["spam_reklam"], [3], []), {})
         self.assertTrue(app.on_suzgec.KOMUT.fullmatch("!followage"))
         self.assertTrue(app.on_suzgec.KOMUT.fullmatch(" !youtube "))
         self.assertFalse(app.on_suzgec.KOMUT.fullmatch("!followage bonus"))
