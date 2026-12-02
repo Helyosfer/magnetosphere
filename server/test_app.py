@@ -2200,6 +2200,9 @@ class CrossBanTest(unittest.TestCase):
                          {"dolandiricilik": 3, "nefret": 2})
         self.assertEqual(app.karma.seviyele(["hedefli_hakaret"], "bozuk", ["hedefli_hakaret"]), {"hedefli_hakaret": 2})
         self.assertEqual(app.karma.seviyele(["spam_reklam"], [3], []), {})
+        # Kick'in yıldızla gizlediği küfür, kelime listesine takılmasa da küfür adayıdır.
+        self.assertIn("kufur", app.on_suzgec.aday_gruplari("bu lavuk senin soyunu ***** ne boka"))
+        self.assertNotIn("kufur", app.on_suzgec.aday_gruplari("puan ** verdim"))
         self.assertTrue(app.on_suzgec.KOMUT.fullmatch("!followage"))
         self.assertTrue(app.on_suzgec.KOMUT.fullmatch(" !youtube "))
         self.assertFalse(app.on_suzgec.KOMUT.fullmatch("!followage bonus"))
