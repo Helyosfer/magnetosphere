@@ -1746,7 +1746,9 @@ def heavier(db, ban, duration, now):
     applied = db.execute("SELECT MAX(updated_at) FROM ban_results WHERE ban_id = ? AND status = 'ok'",
                          (ban["id"],)).fetchone()[0]
     remaining = (applied or ban["created_at"]) + ban["duration"] * 60 - now
-    return duration * 60 > remaining
+    # Bir dakikadan az kazandıran tekrar ağırlaştırma sayılmaz: iki moderatör aynı cezayı art arda verince
+    # Kick'e ikinci kez gidilmez.
+    return duration * 60 > remaining + 60
 
 
 def create_ban(db, team, actor, username, reason, duration, resolved=None, channels=None, scoped=False, helpers=None):
