@@ -327,7 +327,9 @@ CREATE TABLE IF NOT EXISTS karma_harcama (
     day TEXT PRIMARY KEY,            -- YYYY-AA-GG (UTC)
     dolar REAL NOT NULL DEFAULT 0,
     istek INTEGER NOT NULL DEFAULT 0,
-    mesaj INTEGER NOT NULL DEFAULT 0
+    mesaj INTEGER NOT NULL DEFAULT 0,
+    girdi INTEGER NOT NULL DEFAULT 0,   -- gönderilen token (önbellek dahil)
+    cikti INTEGER NOT NULL DEFAULT 0    -- üretilen token
 );
 CREATE TABLE IF NOT EXISTS daily_stats (
     day TEXT NOT NULL,               -- YYYY-AA-GG (UTC)
@@ -341,9 +343,10 @@ CREATE TABLE IF NOT EXISTS daily_stats (
 def connect(relaxed=False):
     db = sqlite3.connect(CFG["db"], isolation_level=None, timeout=30)
     db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode=WAL")
-    # Günlük (WAL) ana dosyaya daha seyrek aktarılır: sık değişen sayfalar her aktarımda bir kez yazılır.
-    db.execute("PRAGMA wal_autocheckpoint=4000")
+    # WAL kipi dosyada kalıcıdır ve init_db'de bir kez açılır. Her bağlantıda yeniden istemek, disk
+    # yoğunken isteği 30 saniyeye kadar bekletip "database is locked" ile düşürüyordu.
+    # Günlüğü ana dosyaya checkpoint_worker aktarır; buradaki sınır yalnızca o iş parçacığı durursa devreye girer.
+    db.execute(f"PRAGMA wal_autocheckpoint={WAL_FALLBACK_PAGES}")
     db.execute("PRAGMA foreign_keys=ON")
     if relaxed:
         # WAL'da NORMAL veritabanını bozmaz; elektrik kesilirse yalnızca son birkaç kayıt geri alınabilir.
@@ -352,8 +355,37 @@ def connect(relaxed=False):
     return db
 
 
+CHECKPOINT_INTERVAL = 300      # günlüğün (WAL) ana dosyaya aktarılma aralığı (saniye)
+WAL_FALLBACK_PAGES = 60_000    # yaklaşık 240 MB; aktarma iş parçacığı çalışmazsa günlük bundan fazla büyümez
+
+
+def checkpoint_worker():
+    """Günlüğü (WAL) ana dosyaya seyrek ve yazan işlemlerin dışında aktarır.
+
+    Sohbet kayıtları her mesajda birkaç dağınık sayfayı değiştirir. Sık aktarımda bu sayfalar diske tek tek
+    yazılır ve yavaş diski kilitler; seyrek aktarımda aynı sayfalar bir kez ve sıralı yazılır. PASSIVE aktarım
+    okuyanı da yazanı da bekletmez.
+    """
+    while True:
+        time.sleep(CHECKPOINT_INTERVAL)
+        db = None
+        try:
+            db = connect(relaxed=True)
+            began = time.monotonic()
+            busy, log, done = db.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+            took = time.monotonic() - began
+            if took > 30 or log - done > WAL_FALLBACK_PAGES // 2:
+                print(f"Günlük aktarımı: {done}/{log} sayfa, {took:.1f} sn")
+        except Exception as e:  # işçi hiçbir koşulda durmamalı
+            print(f"Günlük aktarımı hatası: {e!r}")
+        finally:
+            if db:
+                db.close()
+
+
 def init_db():
     db = connect()
+    db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
     # Eski veritabanları: oturumlara son kullanım zamanı eklenir, açık oturumlar korunur.
     if "last_used" not in [c["name"] for c in db.execute("PRAGMA table_info(sessions)")]:
@@ -404,6 +436,9 @@ def init_db():
     if "auto_source" not in [c["name"] for c in db.execute("PRAGMA table_info(bans)")]:
         db.execute("ALTER TABLE bans ADD COLUMN auto_source TEXT")
     # Kanal başına karma ayarı: seçilen sıkılık katmanı (boş = önerilen) ve etiket başına eşikler (JSON).
+    if "girdi" not in [c["name"] for c in db.execute("PRAGMA table_info(karma_harcama)")]:
+        db.execute("ALTER TABLE karma_harcama ADD COLUMN girdi INTEGER NOT NULL DEFAULT 0")
+        db.execute("ALTER TABLE karma_harcama ADD COLUMN cikti INTEGER NOT NULL DEFAULT 0")
     if "karma_katman" not in [c["name"] for c in db.execute("PRAGMA table_info(channels)")]:
         db.execute("ALTER TABLE channels ADD COLUMN karma_katman INTEGER")
         db.execute("ALTER TABLE channels ADD COLUMN karma_esik TEXT")
@@ -2223,6 +2258,19 @@ def collect_channels(db):
         "WHERE t.collect = 1 ORDER BY c.broadcaster_id LIMIT ?", (MAX_CHAT_SUBSCRIPTIONS,))}
 
 
+def karma_kapali(db):
+    """Mesaj denetimi kapatılmış kanallar: denetimi açık ekiplerin hepsinde "kapalı" (0) seçilmiş olanlar.
+
+    Bu kanalların mesajları ön süzgece de Haiku'ya da gitmez; kapalı kanal harcama yapmaz.
+    """
+    teams = sorted(CFG["karma_ekipler"])
+    if not CFG["karma"] or not teams:
+        return set()
+    return {r[0] for r in db.execute(
+        f"SELECT broadcaster_id FROM channels WHERE team_id IN ({','.join('?' * len(teams))}) "
+        "GROUP BY broadcaster_id HAVING MAX(COALESCE(karma_katman, ?)) = 0", (*teams, karma.VARSAYILAN_KATMAN))}
+
+
 def kick_user(value):
     """Olaydaki kullanıcı nesnesinden (kimlik, ad); eksikse None."""
     if not isinstance(value, dict):
@@ -2233,7 +2281,7 @@ def kick_user(value):
     return uid, name[:64]
 
 
-def store_chat(db, event, now, wanted):
+def store_chat(db, event, now, wanted, kapali=frozenset()):
     """Bir sohbet mesajını yazar; işlemi (transaction) çağıran açar."""
     channel, sender = kick_user(event.get("broadcaster")), kick_user(event.get("sender"))
     message_id, content = event.get("message_id"), event.get("content")
@@ -2262,7 +2310,7 @@ def store_chat(db, event, now, wanted):
         "VALUES (?,?,?,?,1) ON CONFLICT(user_id, broadcaster_id) DO UPDATE SET "
         "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen), "
         "messages = messages + 1", (uid, channel[0], sent_at, sent_at))
-    if CFG["karma"]:
+    if CFG["karma"] and channel[0] not in kapali:
         karma_aday(db, message_id[:64], channel[0], uid, content[:500], sent_at, badges)
 
 
@@ -2529,10 +2577,10 @@ def write_events(db, batch):
     """Bir grup olayı tek işlemde yazar. Aynı olay iki kez gelirse ikincisi yok sayılır:
     mesajlar ve banlar Kick kimlikleriyle saklanır."""
     with transaction(db):
-        wanted = collect_channels(db)
+        wanted, kapali = collect_channels(db), karma_kapali(db)
         for kind, event, message_id, now in batch:
             if kind == "chat.message.sent":
-                store_chat(db, event, now, wanted)
+                store_chat(db, event, now, wanted, kapali)
             else:
                 store_channel_ban(db, event, message_id, now, wanted)
 
@@ -2787,10 +2835,13 @@ def process_karma(db, client, now=None):
                        "ilk_gorulmeden_dakika": max(0, min((r["created_at"] - r["first_seen"]) // 60, 7 * 1440)),
                        "rozetler": json.loads(r["badges"]), "dogrulanmis": bool(r["verified"]),
                        "hesap_dilimi": r["user_id"] // 10_000_000, "davranis": json.loads(r["sinyaller"])})
-    def harca(dolar, mesaj):
-        db.execute("INSERT INTO karma_harcama (day, dolar, istek, mesaj) VALUES (?,?,1,?) ON CONFLICT(day) DO UPDATE "
-                   "SET dolar = dolar + excluded.dolar, istek = istek + 1, mesaj = mesaj + excluded.mesaj",
-                   (day, dolar, mesaj))
+    def harca(dolar, mesaj, usage=None):
+        # girdi: önbellekten okunan ve önbelleğe yazılan token'lar dahil gönderilen her şey.
+        girdi = sum((usage or {}).get(k, 0) for k in ("girdi", "onbellek_yaz", "onbellek_oku"))
+        db.execute("INSERT INTO karma_harcama (day, dolar, istek, mesaj, girdi, cikti) VALUES (?,?,1,?,?,?) "
+                   "ON CONFLICT(day) DO UPDATE SET dolar = dolar + excluded.dolar, istek = istek + 1, "
+                   "mesaj = mesaj + excluded.mesaj, girdi = girdi + excluded.girdi, cikti = cikti + excluded.cikti",
+                   (day, dolar, mesaj, girdi, (usage or {}).get("cikti", 0)))
 
     try:
         sonuclar, usage, reddedildi = karma.sor(client, ogeler)     # ağ isteği: işlem (transaction) dışında
@@ -2816,7 +2867,7 @@ def process_karma(db, client, now=None):
                        "WHERE message_id = ?",
                        (json.dumps(etiketler), json.dumps(seviyeler), max(0, min(100, guven)),
                         str(s.get("gerekce", ""))[:200], r["message_id"]))
-        harca(karma.maliyet(usage), len(rows))
+        harca(karma.maliyet(usage), len(rows), usage)
     return True
 
 
@@ -3258,6 +3309,7 @@ def main():
     for _ in range(CFG["queue_workers"]):
         threading.Thread(target=queue_worker, daemon=True).start()
     threading.Thread(target=stats_worker, daemon=True).start()
+    threading.Thread(target=checkpoint_worker, daemon=True).start()
     if CFG["collect_events"]:
         threading.Thread(target=event_worker, daemon=True).start()
         threading.Thread(target=autoban_worker, daemon=True).start()

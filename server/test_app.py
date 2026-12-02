@@ -2331,8 +2331,32 @@ class CrossBanTest(unittest.TestCase):
                               ("b3", "tamam", '["trol_provokasyon"]', '{"trol_provokasyon": 1}')])
             app.forget_chatter(db, 9_200_001)
             self.assertIsNone(db.execute("SELECT 1 FROM karma_kayit WHERE broadcaster_id = ?", (kanal,)).fetchone())
+
+            # Denetimi kapatılmış kanalın mesajı saklanır ama incelenmez; açık kanal etkilenmez.
+            with app.transaction(db):
+                db.execute("INSERT INTO teams (id, name, owner_id, invite_code) SELECT 9100, 'k', MIN(id), 'k-9100' FROM users")
+                db.execute("INSERT INTO channels (team_id, broadcaster_id, slug, karma_katman) VALUES (9100, ?, 'kapali', 0)",
+                           (kanal,))
+                db.execute("INSERT INTO channels (team_id, broadcaster_id, slug) VALUES (9100, 9003, 'acik')")
+            app.CFG["karma_ekipler"] = {9100}
+            self.assertEqual(app.karma_kapali(db), {kanal})
+            with app.transaction(db):
+                app.store_chat(db, {"message_id": "b4", "content": "zıpla zıpla " * 6,
+                                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+                                    "broadcaster": {"user_id": kanal, "username": "kanal-bicim", "channel_slug": "kanal-bicim"},
+                                    "sender": {"user_id": 9_200_002, "username": "izleyici2", "is_verified": False,
+                                               "identity": {"badges": []}}}, now, {kanal}, app.karma_kapali(db))
+            self.assertIsNotNone(db.execute("SELECT 1 FROM chat_messages WHERE message_id = 'b4'").fetchone())
+            self.assertIsNone(db.execute("SELECT 1 FROM karma_kayit WHERE message_id = 'b4'").fetchone())
+            app.CFG["karma_ekipler"] = set()
+            self.assertEqual(app.karma_kapali(db), set())
+            with app.transaction(db):
+                db.execute("DELETE FROM channels WHERE team_id = 9100")
+                db.execute("DELETE FROM teams WHERE id = 9100")
+                app.forget_chatter(db, 9_200_002)
         finally:
             app.CFG["karma"] = ""
+            app.CFG["karma_ekipler"] = set()
             db.close()
 
     def test_karma_yanlis_alarm_kurallari(self):
