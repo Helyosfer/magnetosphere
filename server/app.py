@@ -344,7 +344,7 @@ def connect(relaxed=False):
     db.execute("PRAGMA foreign_keys=ON")
     if relaxed:
         # WAL'da NORMAL veritabanını bozmaz; elektrik kesilirse yalnızca son birkaç kayıt geri alınabilir.
-        # Yalnızca sohbet olayları için: her mesajda diski tam eşitlemek, disk yoğunken herkesi bekletir.
+        # Sohbet olayları ve arka plan işçileri için: her işlemde diski tam eşitlemek, disk yoğunken herkesi bekletir.
         db.execute("PRAGMA synchronous=NORMAL")
     return db
 
@@ -2731,8 +2731,11 @@ def karma_worker():
     while True:
         db = None
         try:
-            db = connect()
+            db = connect(relaxed=True)
             worked = process_karma(db, client)
+        except sqlite3.OperationalError as e:  # disk yoğunken kilit beklemesi aşılabilir; adaylar sırada kalır
+            print(f"Karma moderasyon: veritabanı meşgul ({e}), 15 sn sonra yeniden denenecek")
+            worked = False
         except Exception as e:  # işçi hiçbir koşulda durmamalı; Haiku'ya ulaşılamazsa adaylar bayatlar
             print(f"Karma moderasyon işçisi hatası: {e!r}")
             worked = False
@@ -2746,7 +2749,7 @@ def karma_worker():
 
 def event_worker():
     while True:
-        db = connect()
+        db = connect(relaxed=True)
         try:
             sync_subscriptions(db)
             anonymize_events(db)   # 14 günlük silmeden önce: mesajlar 2 gün sonra anonim örneğe alınır
