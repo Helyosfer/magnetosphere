@@ -18,6 +18,8 @@
   let observed = null;
   let pop = null;
   let feed = null;
+  const STYLES = ["badge", "frame", "both"];
+  let look = STYLES[0];       // Ayarlar'daki "flagStyle"
 
   // kick.com/kanal, kick.com/popout/kanal/chat
   function currentSlug() {
@@ -96,7 +98,7 @@
     attach();
     decorate();
     // Satırı ekranda olan işaret rozetle görünür; ekrandan kaymış olanlar için bildirim çıkar.
-    const shown = new Set([...document.querySelectorAll("#chatroom-messages .mgs-flag")].map((b) => b.dataset.id));
+    const shown = new Set([...document.querySelectorAll("#chatroom-messages :is(.mgs-flag, .mgs-head)")].map((b) => b.dataset.id));
     for (const item of fresh.reverse()) if (!shown.has(item.id)) toast(item);
   }
 
@@ -176,10 +178,38 @@
       const user = row.querySelector("button[title]");
       const span = row.querySelector("span.font-normal");
       const item = user && span && flags.get(`${user.title.toLowerCase()}\n${norm(rowText(span))}`);
+      const wantBadge = item && look !== "frame";
       const badge = row.querySelector(".mgs-flag");
-      if (badge && (!item || badge.dataset.id !== item.id)) badge.remove();
-      if (item && !(badge && badge.dataset.id === item.id)) user.before(makeBadge(item));
+      if (badge && (!wantBadge || badge.dataset.id !== item.id)) badge.remove();
+      if (wantBadge && !(badge && badge.dataset.id === item.id)) user.before(makeBadge(item));
+      const wantFrame = item && look !== "badge";
+      const head = row.querySelector(".mgs-head");
+      if (head && (!wantFrame || head.dataset.id !== item.id)) {
+        head.parentElement.classList.remove("mgs-framed", "mgs-sev-1", "mgs-sev-2", "mgs-sev-3");
+        head.remove();
+      }
+      const bubble = row.firstElementChild?.firstElementChild;
+      if (wantFrame && bubble && !(head && head.dataset.id === item.id)) {
+        bubble.classList.add("mgs-framed", `mgs-sev-${topOf(item)}`);
+        bubble.prepend(makeHead(item));
+      }
     }
+  }
+
+  const topOf = (item) => Math.max(...Object.values(item.labels));
+
+  function makeHead(item) {
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "mgs-head";
+    head.dataset.id = item.id;
+    head.textContent = `${t("tabKarma")} · ${labelText(item)}`;
+    head.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPop(head, item);
+    });
+    return head;
   }
 
   function makeBadge(item) {
@@ -260,7 +290,17 @@
   });
   addEventListener("resize", placeFeed);
 
-  loadLang().then(() => {
+  chrome.storage.onChanged.addListener((changes) => {
+    if (!changes.flagStyle) return;
+    look = STYLES.includes(changes.flagStyle.newValue) ? changes.flagStyle.newValue : STYLES[0];
+    decorate();
+  });
+
+  loadLang().then(async () => {
+    try {
+      const { flagStyle } = await chrome.storage.local.get("flagStyle");
+      if (STYLES.includes(flagStyle)) look = flagStyle;
+    } catch { /* eklenti yenilendiyse eski sayfa betiği varsayılanla kalır */ }
     refresh();
     setInterval(refresh, POLL);
   });

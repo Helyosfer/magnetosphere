@@ -514,6 +514,7 @@ function renderTeam() {
   // Şüpheli mesajlar sekmesi yalnızca mesaj denetimi açık ekipte görünür.
   const karmaTab = document.querySelector('.tabs [data-tab="karma"]');
   karmaTab.hidden = !team.karma;
+  $("flag-style-card").hidden = !team.karma;
   if (!team.karma && karmaTab.classList.contains("active")) showTab("ban");
 
   $("channels").replaceChildren(...team.channels.map((c) => {
@@ -1868,6 +1869,18 @@ function renderSettings() {
       } catch { /* saklanamazsa seçim yalnızca bu açılışta geçerli olur */ }
     };
     return el("label", {}, radio, el("span", { textContent: t("themeNames")[i] }));
+  }));
+  renderFlagStyle();
+}
+
+const FLAG_STYLES = ["badge", "frame", "both"];
+async function renderFlagStyle() {
+  const { flagStyle } = await chrome.storage.local.get("flagStyle");
+  const current = FLAG_STYLES.includes(flagStyle) ? flagStyle : FLAG_STYLES[0];
+  $("flag-style-select").replaceChildren(...FLAG_STYLES.map((style, i) => {
+    const radio = el("input", { type: "radio", name: "flag-style", value: style, checked: style === current });
+    radio.onchange = () => chrome.storage.local.set({ flagStyle: style });
+    return el("label", {}, radio, el("span", { textContent: t("flagStyleNames")[i] }));
   }));
 }
 

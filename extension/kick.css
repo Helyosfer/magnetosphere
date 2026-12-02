@@ -11,7 +11,18 @@
 .mgs-flag.mgs-sev-2 { color: #2a1a00; background: #ffb454; border-color: #ffb454; }
 .mgs-flag.mgs-sev-3 { color: #fff; background: #cf2f44; border-color: #cf2f44; }
 .mgs-flag:hover { filter: brightness(1.15); }
-.mgs-flag:focus-visible, .mgs-toast button:focus-visible, .mgs-pop button:focus-visible { outline: 2px solid #ecedee; outline-offset: 1px; }
+.mgs-flag:focus-visible, .mgs-head:focus-visible, .mgs-toast button:focus-visible, .mgs-pop button:focus-visible { outline: 2px solid #ecedee; outline-offset: 1px; }
+
+.mgs-framed { margin: 2px 0; padding-top: 3px; padding-bottom: 3px; border-radius: 6px; background: rgba(255, 180, 84, .08); box-shadow: inset 0 0 0 1px rgba(255, 180, 84, .45); }
+.mgs-framed.mgs-sev-2 { background: rgba(255, 180, 84, .14); box-shadow: inset 0 0 0 1px #ffb454; }
+.mgs-framed.mgs-sev-3 { background: rgba(207, 47, 68, .16); box-shadow: inset 0 0 0 1px #cf2f44; }
+.mgs-head {
+  display: block; max-width: 100%; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; text-align: start;
+  font: inherit; font-size: 11px; font-weight: 700; line-height: 16px; color: #ffb454;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mgs-sev-3 > .mgs-head { color: #ff8a95; }
+.mgs-head:hover { text-decoration: underline; }
 
 .mgs-pop {
   position: fixed; z-index: 2147483000; width: 232px; padding: 10px; box-sizing: border-box;
