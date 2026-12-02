@@ -21,6 +21,9 @@ ETIKETLER = ["spam_reklam", "dolandiricilik", "hedefli_hakaret", "tehdit_siddet"
 # anlaşılmaz; canlıda kişinin son mesajlarına bakılarak kodla tespit edilir. Yalnızca bağlantıdan oluşan mesaj
 # reklam olmayabilir; bağlantıya izin vermeyen kanallar için ayrı etiket.
 KOD_ETIKETLERI = ["baglanti"]
+# Reklam ve dolandırıcılık etiketi, Haiku'nun güven puanı bunun altındaysa geçerlidir. Gerçek reklamlar çok düşük
+# puan alır; puanı orta düzeyde kalan "belki tanıtımdır" tahminleri moderatöre gösterilmez.
+SPAM_GUVEN = 30
 SADECE_BAGLANTI = re.compile(r"^(\s|<link>|\[emote:[^\]]*\]|@kullanici)*<link>(\s|<link>|\[emote:[^\]]*\])*$")
 # Sıkılık katmanları: her katman bir öncekinin etiketlerine yenilerini ekler.
 KATMANLAR = {
@@ -102,10 +105,13 @@ def sor(client, ogeler):
     return sonuclar, usage, False
 
 
-def etiketle(ham, metin, gruplar=None):
+def etiketle(ham, metin, gruplar=None, guven=None):
     """Haiku'nun etiketlerini temizler: bilinmeyenler atılır, yalnız bağlantı 'baglanti' olur, karma modda
-    (gruplar verildiyse) süzgecin bulmadığı konudaki etiketler düşer."""
+    (gruplar verildiyse) süzgecin bulmadığı konudaki etiketler düşer. Haiku mesajı büyük ölçüde zararsız
+    bulduysa (guven >= SPAM_GUVEN) reklam ve dolandırıcılık etiketleri de düşer."""
     etiketler = set(ham or []) & set(ETIKETLER)
+    if guven is not None and guven >= SPAM_GUVEN:
+        etiketler -= {"spam_reklam", "dolandiricilik"}
     if SADECE_BAGLANTI.match(metin.strip()):
         etiketler = (etiketler - {"spam_reklam"}) | {"baglanti"}
     if gruplar is not None:

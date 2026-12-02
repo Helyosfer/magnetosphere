@@ -2700,8 +2700,8 @@ def process_karma(db, client, now=None):
                 db.execute("UPDATE karma_kayit SET durum = 'atlandi', gerekce = ? WHERE message_id = ?",
                            ("reddedildi" if reddedildi else "yanıt yok", r["message_id"]))
                 continue
-            etiketler = karma.etiketle(s.get("etiketler"), o["metin"], set(json.loads(r["gruplar"])))
             guven = s.get("guven") if isinstance(s.get("guven"), int) else 50
+            etiketler = karma.etiketle(s.get("etiketler"), o["metin"], set(json.loads(r["gruplar"])), guven)
             db.execute("UPDATE karma_kayit SET durum = 'tamam', etiketler = ?, guven = ?, gerekce = ? WHERE message_id = ?",
                        (json.dumps(etiketler), max(0, min(100, guven)), str(s.get("gerekce", ""))[:200],
                         r["message_id"]))

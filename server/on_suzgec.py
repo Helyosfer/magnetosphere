@@ -99,6 +99,9 @@ ETIKET_GRUBU = {
 
 
 ADAY_SINYAL = {"tekrar", "kanal_atlama"}
+# Tek kelimelik kanal komutu ("!followage", "!youtube"): kelime spam listesine benzese de reklam değildir. Yalnızca
+# spam adaylığı düşer; komut kılığındaki küfür ("!" + küfür) yine küfür olarak aday olur.
+KOMUT = re.compile(r"\s*![^\s!]+\s*")
 
 
 def aday_gruplari(metin, sinyaller=frozenset()):
@@ -107,6 +110,8 @@ def aday_gruplari(metin, sinyaller=frozenset()):
     gruplar = {g for g, kurallar in KURALLAR.items() if any(k.search(t) for k in kurallar)}
     if SIKISIK_SPAM is not None and SIKISIK_SPAM.search(sikistir(t)):
         gruplar.add("spam")
+    if KOMUT.fullmatch(metin):
+        gruplar.discard("spam")
     if ADAY_SINYAL & set(sinyaller):
         gruplar.add("davranis")
     if gruplar and HEDEF.search(t):

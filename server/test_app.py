@@ -2187,6 +2187,17 @@ class CrossBanTest(unittest.TestCase):
             for key in [k for k in BANNED if k[0] in (80, 81, 82, 83)]:
                 BANNED.discard(key)
 
+    def test_karma_yanlis_alarm_kurallari(self):
+        """Orta güvenli reklam tahmini düşer, düşük güvenli kalır; tek kelimelik komut spam adayı olmaz."""
+        self.assertEqual(app.karma.etiketle(["spam_reklam"], "deneme", {"spam"}, 10), ["spam_reklam"])
+        self.assertEqual(app.karma.etiketle(["spam_reklam", "dolandiricilik", "kufur_argo"], "deneme",
+                                            {"spam", "kufur"}, 45), ["kufur_argo"])
+        self.assertEqual(app.karma.etiketle(["dolandiricilik"], "deneme", {"spam"}), ["dolandiricilik"])
+        self.assertTrue(app.on_suzgec.KOMUT.fullmatch("!followage"))
+        self.assertTrue(app.on_suzgec.KOMUT.fullmatch(" !youtube "))
+        self.assertFalse(app.on_suzgec.KOMUT.fullmatch("!followage bonus"))
+        self.assertNotIn("spam", app.on_suzgec.aday_gruplari("!bonus"))
+
     def test_locked_database_keeps_events(self):
         """Veritabanı kilitliyken gelen olaylar hemen kabul edilir ve kilit kalkınca eksiksiz yazılır."""
         sahip = self.login(77)

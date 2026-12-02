@@ -119,7 +119,7 @@ def main():
             if start <= i < start + len(grup):
                 r["guven"] = max(0, min(100, int(r.get("guven", 50))))
                 r["etiketler"] = etiketle(r.get("etiketler"), ornekler[i]["metin"],
-                                          ornekler[i]["_gruplar"] if args.karma else None)
+                                          ornekler[i]["_gruplar"] if args.karma else None, r["guven"])
                 detay[i] = r
         print(f"{min(start + GRUP, len(ornekler))}/{len(ornekler)} | ${maliyet(usage):.4f}", end="\r")
     print()
