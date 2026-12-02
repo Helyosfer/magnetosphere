@@ -536,7 +536,8 @@ def transaction(db):
     finally:
         waited, held = began - asked, time.monotonic() - began
         if waited > SLOW_LOCK or held > SLOW_LOCK:
-            print(f"Veritabanı yavaş: yazma kilidi {waited:.1f} sn beklendi, {held:.1f} sn tutuldu")
+            where = " < ".join(f.name for f in reversed(traceback.extract_stack(limit=4)[:-2]))
+            print(f"Veritabanı yavaş: yazma kilidi {waited:.1f} sn beklendi, {held:.1f} sn tutuldu ({where})")
 
 
 def stat_day(now=None):
