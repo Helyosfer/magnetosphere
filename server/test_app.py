@@ -2205,6 +2205,9 @@ class CrossBanTest(unittest.TestCase):
         self.assertTrue(k.tekrar_seli("havuza atla " * 10))
         self.assertTrue(k.tekrar_seli("⣿⣀" * 8))
         self.assertFalse(k.tekrar_seli("gol gol gol"))
+        self.assertFalse(k.tekrar_seli("abi" + "i" * 60))                       # harf uzatma sel değil
+        self.assertFalse(k.tekrar_seli("ha" * 30))
+        self.assertTrue(k.tekrar_seli("zıpla" * 10))
         self.assertFalse(k.tekrar_seli("abi bu araba çok hızlı gidiyor ama virajda biraz zorlanıyor sanki"))
         self.assertEqual(k.kod_etiketleri("uyu " * 9, [], {})[1], {"trol_provokasyon": 1})
         # Hedefli hakaret yoksa nefret/cinsel hafif kalır; birine yönelikse seviyesi korunur.

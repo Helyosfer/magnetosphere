@@ -208,8 +208,10 @@ def tekrar_seli(metin):
             parca = [" ".join(k[i:i + n]) for i in range(0, len(k) - n + 1, n)]
             if max(parca.count(p) for p in set(parca)) >= 5 and len(set(parca)) <= 3:
                 return True
+    # Boşluksuz tekrar ("ziplaziplazipla..."); tek harfin uzatılması ("abiiiii", "aaaa") ve "haha" sel sayılmaz.
     t = re.sub(r"\s", "", EMOTE_ETIKETI.sub("", metin))
-    return len(t) >= 40 and any(t.count(t[i:i + 5]) >= 6 for i in range(min(len(t) - 5, 20)))
+    return len(t) >= 40 and any(len(set(t[i:i + 5].lower())) >= 3 and t.count(t[i:i + 5]) >= 6
+                                for i in range(min(len(t) - 5, 20)))
 
 
 def kod_etiketleri(metin, etiketler, seviyeler):
