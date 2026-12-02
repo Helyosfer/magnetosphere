@@ -26,3 +26,30 @@
 .mgs-pop-actions button:disabled { opacity: .55; cursor: default; }
 .mgs-pop-status { margin-top: 6px; color: #8491a5; }
 .mgs-pop-status:empty { display: none; }
+
+/* Satırı ekrandan kaymış işaretler için sohbetin üstündeki bildirimler. */
+.mgs-feed {
+  position: fixed; z-index: 2147482999; display: flex; flex-direction: column; gap: 6px;
+  pointer-events: none; box-sizing: border-box;
+}
+.mgs-toast {
+  --sev: #42c8ff;
+  display: flex; align-items: stretch; pointer-events: auto; overflow: hidden;
+  background: #131822; color: #e6ebf2; border: 1px solid #263042; border-left: 4px solid var(--sev);
+  border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); animation: mgs-in .18s ease-out;
+}
+.mgs-toast.mgs-sev-2 { --sev: #ffb454; }
+.mgs-toast.mgs-sev-3 { --sev: #ff5d6c; }
+.mgs-toast-open {
+  flex: 1; min-width: 0; display: flex; gap: 6px; align-items: baseline; padding: 6px 4px 6px 9px;
+  border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: 12px/1.35 system-ui, sans-serif;
+}
+.mgs-toast-open b { flex: none; color: var(--sev); font-weight: 700; }
+.mgs-toast-open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mgs-toast-close {
+  flex: none; width: 26px; border: 0; background: none; color: #8491a5; cursor: pointer; font: 16px/1 system-ui, sans-serif;
+}
+.mgs-toast-close:hover, .mgs-toast-open:hover b { filter: brightness(1.2); }
+.mgs-toast-close:hover { color: #e6ebf2; }
+@keyframes mgs-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .mgs-toast { animation: none; } }

@@ -1,14 +1,23 @@
 // Kick sohbetinde, ekibin mesaj denetiminin işaretlediği mesajların yanına "Şüpheli" rozeti koyar.
 // Rozete tıklanınca neden işaretlendiği ve (moderatörlere) bu kanalda sustur/banla düğmeleri açılır.
+// İşaret mesajdan 20-40 sn sonra gelir; hızlı sohbette satır o arada ekrandan kaymış olur. Bu durumda işaret
+// sohbetin üstünde kısa bir bildirim olarak da gösterilir.
 // Veriler arka plandan (background.js) gelir; sayfaya token verilmez. Yalnızca ekip üyeleri görür.
 (() => {
-  const POLL = 6000;
+  const POLL = 3000;
   const KEY_LEN = 200;
+  const OVERLAP = 120;        // sn; işaretler mesaj saatine göre sıralı ama geç işlenir, son birkaç dakika yeniden sorulur
+  const KEEP = 1800;          // sn; Kick'in sohbet geçmişi bundan kısa, daha eski işaretler bırakılır
+  const TOAST_MS = 60_000;
+  const TOAST_MAX = 3;
   let flags = new Map();      // "kullanıcı\nmesaj" -> işaretlenen mesaj
+  let seen = new Set();       // gösterilmiş işaret kimlikleri
+  let since = 0;              // sunucunun son yanıt saati; 0 ise ilk istek
   let canMod = false;
   let slug = "";
   let observed = null;
   let pop = null;
+  let feed = null;
 
   // kick.com/kanal, kick.com/popout/kanal/chat
   function currentSlug() {
@@ -17,7 +26,8 @@
     return /^[A-Za-z0-9_-]{1,64}$/.test(name || "") ? name.toLowerCase() : "";
   }
 
-  const norm = (s) => s.replace(/\[emote:\d+:([^\]]*)\]/g, "$1").toLowerCase().replace(/\s+/g, " ").trim().slice(0, KEY_LEN);
+  // Emote'lar iki yanda boşlukla açılır: sunucuda "a[emote:1:x]b" olan mesaj sohbette "a x b" gibi okunur.
+  const norm = (s) => s.replace(/\[emote:\d+:([^\]]*)\]/g, " $1 ").toLowerCase().replace(/\s+/g, " ").trim().slice(0, KEY_LEN);
 
   // Sohbet satırındaki mesaj metni: yazılar ve emote görsellerinin adları, sunucudaki biçimle aynı sırada.
   function rowText(span) {
@@ -43,22 +53,103 @@
     });
   }
 
+  const keyOf = (item) => `${item.username.toLowerCase()}\n${norm(item.content)}`;
+
+  function reset() {
+    flags = new Map();
+    seen = new Set();
+    since = 0;
+    feed?.remove();
+    feed = null;
+  }
+
+  let busy = false;
   async function refresh() {
     const now = currentSlug();
     if (now !== slug) {
       slug = now;
-      flags = new Map();
+      reset();
+      decorate();
     }
-    if (!slug || document.hidden) return;
-    const res = await send({ type: "kickFlags", slug });
+    if (!slug || document.hidden || busy) return;
+    busy = true;
+    const first = !since;
+    const res = await send({ type: "kickFlags", slug, after: first ? 0 : Math.max(0, since - OVERLAP) });
+    busy = false;
+    if (now !== slug) return;            // istek sürerken kanal değişti
     if (!res || res.off || res.error) {
-      flags = new Map();
-    } else {
-      canMod = res.canMod;
-      flags = new Map(res.items.map((i) => [`${i.username.toLowerCase()}\n${norm(i.content)}`, i]));
+      if (flags.size) reset();
+      decorate();
+      return;
     }
+    canMod = res.canMod;
+    since = res.now;
+    const fresh = [];
+    for (const item of res.items) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        if (!first) fresh.push(item);   // sayfa açılırken eskiler için bildirim çıkmasın
+      }
+      flags.set(keyOf(item), item);
+    }
+    for (const [key, item] of flags) if (item.created_at < since - KEEP) flags.delete(key);
     attach();
     decorate();
+    // Satırı ekranda olan işaret rozetle görünür; ekrandan kaymış olanlar için bildirim çıkar.
+    const shown = new Set([...document.querySelectorAll("#chatroom-messages .mgs-flag")].map((b) => b.dataset.id));
+    for (const item of fresh.reverse()) if (!shown.has(item.id)) toast(item);
+  }
+
+  // Sohbet kutusunun üstüne yapışan bildirim alanı.
+  function placeFeed() {
+    const box = document.querySelector("#chatroom-messages");
+    if (!feed || !box) return;
+    const r = box.getBoundingClientRect();
+    feed.style.left = `${r.left + 8}px`;
+    feed.style.top = `${r.top + 8}px`;
+    feed.style.width = `${Math.max(180, r.width - 16)}px`;
+  }
+
+  const plain = (content) => content.replace(/\[emote:\d+:([^\]]*)\]/g, " $1 ").replace(/\s+/g, " ").trim();
+
+  function toast(item) {
+    if (!feed) {
+      feed = document.createElement("div");
+      feed.className = "mgs-feed";
+      document.body.append(feed);
+    }
+    placeFeed();
+    const top = Math.max(...Object.values(item.labels));
+    const card = document.createElement("div");
+    card.className = `mgs-toast mgs-sev-${top}`;
+    card.title = labelText(item);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "mgs-toast-open";
+    const name = document.createElement("b");
+    name.textContent = item.username;
+    const text = document.createElement("span");
+    text.textContent = plain(item.content);
+    open.append(name, text);
+    open.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPop(card, item);
+    });
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "mgs-toast-close";
+    close.textContent = "×";
+    close.title = t("close");
+    close.setAttribute("aria-label", t("close"));
+    close.addEventListener("click", (e) => {
+      e.stopPropagation();
+      card.remove();
+    });
+    card.append(open, close);
+    feed.prepend(card);
+    while (feed.children.length > TOAST_MAX) feed.lastElementChild.remove();
+    setTimeout(() => card.remove(), TOAST_MS);
   }
 
   function attach() {
@@ -164,6 +255,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closePop();
   });
+  addEventListener("resize", placeFeed);
 
   loadLang().then(() => {
     refresh();

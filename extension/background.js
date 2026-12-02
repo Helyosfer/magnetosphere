@@ -129,8 +129,11 @@ async function kickTeam(id) {
 }
 
 // Kanalı içeren ve mesaj denetimi açık ilk ekip: önce panelde seçili ekip, sonra diğerleri.
+let kickMe = null;      // /me yanıtı ve alındığı an; sohbet sekmesi birkaç saniyede bir sorduğu için önbellekte tutulur
+
 async function kickTeamFor(slug) {
-  const me = await kickApi("GET", "/me");
+  if (!kickMe || Date.now() - kickMe.at >= KICK_TEAM_TTL) kickMe = { at: Date.now(), me: await kickApi("GET", "/me") };
+  const { me } = kickMe;
   if (!me) return null;
   const { teamId } = await chrome.storage.local.get("teamId");
   const ids = me.teams.map((x) => x.id).sort((a, b) => (b === teamId) - (a === teamId));
@@ -152,8 +155,10 @@ async function kickMessage(msg) {
   if (!found) return { off: true };
   const { team, channel } = found;
   if (msg.type === "kickFlags") {
-    const data = await kickApi("GET", `/teams/${team.id}/karma?channel=${encodeURIComponent(slug)}`);
-    return { items: data?.items || [], canMod: ROLE_RANK_BG[team.role || "mod"] >= ROLE_RANK_BG.mod, lang: LANG };
+    // after: sayfa daha önce aldıklarını tekrar istemesin diye yalnızca son birkaç dakikayı sorar.
+    const after = Number.isInteger(msg.after) && msg.after > 0 ? `&after=${msg.after}` : "";
+    const data = await kickApi("GET", `/teams/${team.id}/karma?channel=${encodeURIComponent(slug)}${after}`);
+    return { items: data?.items || [], now: data?.now || 0, canMod: ROLE_RANK_BG[team.role || "mod"] >= ROLE_RANK_BG.mod, lang: LANG };
   }
   // kickAction: yalnızca bu kanalda süreli uzaklaştırma (duration dakika) ya da kalıcı ban (duration null).
   const duration = msg.duration === null ? null : Number(msg.duration);
