@@ -3,6 +3,48 @@
 // Yeni sürümde buraya bir kayıt eklenir; kullanıcı açana kadar zilde nokta yanar.
 const RELEASE_NOTES = [
   {
+    version: "0.22.0",
+    date: "2026-12-03",
+    items: {
+      tr: [
+        ["Yenilenen arayüz", "Panel sadeleşti: nötr yüzeyler, tek vurgu rengi ve düz sekmeler. Kanal ve kullanıcı adları daha okunaklı bir yazı tipiyle görünür."],
+        ["Tema seçimi", "Ayarlar'dan Sade ya da Aurora temasını seçebilirsin."],
+      ],
+      en: [
+        ["Refreshed interface", "The panel is simpler: neutral surfaces, a single accent color and flat tabs. Channel and user names use a more readable typeface."],
+        ["Theme choice", "Pick the Plain or Aurora theme in Settings."],
+      ],
+      de: [
+        ["Überarbeitete Oberfläche", "Das Panel ist schlichter: neutrale Flächen, eine einzige Akzentfarbe und flache Tabs. Kanal- und Nutzernamen erscheinen in einer besser lesbaren Schrift."],
+        ["Design-Auswahl", "Wähle in den Einstellungen das Design Schlicht oder Aurora."],
+      ],
+      es: [
+        ["Interfaz renovada", "El panel es más sencillo: superficies neutras, un solo color de acento y pestañas planas. Los nombres de canales y usuarios usan una tipografía más legible."],
+        ["Elección de tema", "Elige el tema Sobrio o Aurora en Ajustes."],
+      ],
+      fr: [
+        ["Interface repensée", "Le panneau est plus simple : surfaces neutres, une seule couleur d'accent et onglets plats. Les noms de chaînes et d'utilisateurs s'affichent dans une police plus lisible."],
+        ["Choix du thème", "Choisissez le thème Sobre ou Aurora dans les Paramètres."],
+      ],
+      id: [
+        ["Tampilan baru", "Panel jadi lebih sederhana: permukaan netral, satu warna aksen, dan tab datar. Nama channel dan pengguna memakai huruf yang lebih mudah dibaca."],
+        ["Pilihan tema", "Pilih tema Polos atau Aurora di Pengaturan."],
+      ],
+      pt: [
+        ["Interface renovada", "O painel ficou mais simples: superfícies neutras, uma única cor de destaque e abas planas. Nomes de canais e usuários usam uma fonte mais legível."],
+        ["Escolha de tema", "Escolha o tema Simples ou Aurora nas Configurações."],
+      ],
+      ru: [
+        ["Обновлённый интерфейс", "Панель стала проще: нейтральные поверхности, один акцентный цвет и плоские вкладки. Названия каналов и ники показаны более читаемым шрифтом."],
+        ["Выбор темы", "Выберите тему «Простая» или «Аврора» в настройках."],
+      ],
+      ar: [
+        ["واجهة مجدَّدة", "أصبحت اللوحة أبسط: أسطح محايدة ولون تمييز واحد وتبويبات مسطّحة. تظهر أسماء القنوات والمستخدمين بخط أوضح."],
+        ["اختيار المظهر", "اختر مظهر «بسيط» أو «أورورا» من الإعدادات."],
+      ],
+    },
+  },
+  {
     version: "0.16.2",
     date: "2026-12-01",
     items: {
