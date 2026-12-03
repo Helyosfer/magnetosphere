@@ -71,6 +71,9 @@ CFG = {
     # 1: ekiplerin kanallarında Kick sohbet ve ban olaylarına abone olunur, gelenler kaydedilir.
     # Kick geliştirici ayarlarındaki webhook adresi {public_url}/kick/webhook olmalı.
     "collect_events": os.environ.get("COLLECT_EVENTS", "") == "1",
+    # 1: ban olaylarının yanında sohbet mesajları da toplanır. Boşsa yalnızca ban olaylarına abone olunur,
+    # gelen sohbet mesajı yazılmaz ve daha önce toplananlar saklama süresi dolunca silinir.
+    "collect_chat": os.environ.get("COLLECT_CHAT", "") == "1",
     # Sohbet mesajlarının saklandığı gün sayısı; kullanıcı özetleri ve ban olayları kalır.
     "chat_retention_days": int(os.environ.get("CHAT_RETENTION_DAYS", "14")),
     # Karma moderasyon (kod ön süzgeci + Haiku 5.5). "golge": şüpheli mesajlar puanlanıp yalnızca kaydedilir,
@@ -2184,6 +2187,13 @@ def queue_worker():
 # abone olunur; Kick olayı bize kendisi gönderir, hiçbir sayfa okunmaz.
 EVENTS = ("chat.message.sent", "moderation.banned")
 MAX_CHAT_SUBSCRIPTIONS = 1000      # doğrulanmamış Kick uygulaması için chat.message.sent sınırı
+
+
+def wanted_events():
+    """Abone olunan ve kabul edilen olaylar: sohbet toplama kapalıysa yalnızca ban olayları."""
+    return EVENTS if CFG["collect_chat"] else ("moderation.banned",)
+
+
 SYNC_INTERVAL = 600                # abonelik eşitleme ve eski kayıt temizliği aralığı (saniye)
 EVENT_MAX_AGE = 24 * 3600          # imzası doğru ama bundan eski olay yeniden gönderim sayılır, atılır
 KEY_REFRESH = 600                  # imza tutmazsa Kick'in açık anahtarı en sık bu aralıkla yeniden alınır
@@ -2549,7 +2559,7 @@ def receive_event(headers, raw):
     if not isinstance(event, dict):
         return 400
     kind = headers.get("Kick-Event-Type")
-    if kind not in EVENTS:
+    if kind not in wanted_events():
         return 200
     # Olay belleğe alınır ve Kick'e hemen yanıt verilir; veritabanı meşgulse bile istek beklemez.
     # Bellek dolduysa 503 dönülür, Kick olayı sonra yeniden gönderir.
@@ -2673,14 +2683,16 @@ def sync_subscriptions(db):
     for sub in payload.get("data") or []:
         if isinstance(sub, dict) and sub.get("event") in EVENTS and isinstance(sub.get("broadcaster_user_id"), int):
             current.setdefault(sub["broadcaster_user_id"], {})[sub["event"]] = str(sub.get("id"))
-    stale = [sid for channel, subs in current.items() if channel not in wanted for sid in subs.values()]
+    events = wanted_events()
+    stale = [sid for channel, subs in current.items() for event, sid in subs.items()
+             if channel not in wanted or event not in events]
     for i in range(0, len(stale), 50):
         query = urllib.parse.urlencode([("id", sid) for sid in stale[i:i + 50]])
         status, payload = http("DELETE", CFG["kick_api"] + "/public/v1/events/subscriptions?" + query, token=token)
         if status not in (200, 204):
             print(f"Kick aboneliği kapatılamadı: {status} {payload.get('message', '')}")
     for channel in sorted(wanted):
-        missing = [e for e in EVENTS if e not in current.get(channel, {})]
+        missing = [e for e in events if e not in current.get(channel, {})]
         if not missing:
             continue
         status, payload = http("POST", CFG["kick_api"] + "/public/v1/events/subscriptions", token=token, body={
@@ -2703,6 +2715,9 @@ def prune_events(db, now=None):
                    (now - 7 * 86400, now - 30 * 86400))
         for table in ("chat_messages", "chat_user_channels", "channel_bans", "karma_kayit"):
             db.execute(f"DELETE FROM {table} WHERE {gone}", wanted)
+        if not CFG["collect_chat"]:
+            # Sohbet toplanmıyorsa kullanıcı özetleri de son mesajla birlikte, saklama süresi dolunca silinir.
+            db.execute("DELETE FROM chat_user_channels WHERE last_seen < ?", (now - CFG["chat_retention_days"] * 86400,))
         db.execute("DELETE FROM chat_users WHERE user_id NOT IN (SELECT user_id FROM chat_user_channels)")
         # Ekipten çıkarılan kanalın otomatik ban kayıtları (yasaklanan ve yasaklayan adları) da kalmaz.
         db.execute("DELETE FROM autoban_jobs WHERE NOT EXISTS (SELECT 1 FROM channels c WHERE "

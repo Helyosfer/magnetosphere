@@ -192,6 +192,7 @@ class CrossBanTest(unittest.TestCase):
         app.CFG.update(client_id="id", client_secret="secret", kick_id=kick_url, kick_api=kick_url,
                        db=os.path.join(cls.tmp.name, "test.db"),
                        token_key=Fernet.generate_key().decode(),
+                       collect_chat=True,
                        extension_ids=[])   # yerel .env'deki kimlik kısıtı testi etkilemesin
         app.LIMITER.rate = 0   # sahte Kick'e karşı hız sınırı gereksiz
         app.REQUEST_LIMIT = 10 ** 6   # istek sınırı yalnızca kendi testinde denenir
@@ -2528,6 +2529,24 @@ class CrossBanTest(unittest.TestCase):
             self.assertEqual(rows("SELECT message_id FROM chat_messages"), [("m5",)])
             self.assertEqual(rows("SELECT COUNT(*) FROM chat_users"), [(1,)])
 
+            # Sohbet toplama kapalıyken: sohbet aboneliği kapanır, gelen mesaj yazılmaz, ban olayı yazılır;
+            # daha önce toplanan mesaj ve kullanıcı özeti saklama süresi dolunca silinir.
+            app.CFG["collect_chat"] = False
+            run(app.sync_subscriptions)
+            self.assertEqual(mine(), [(75, "moderation.banned")])
+            self.assertEqual(self.webhook("chat.message.sent", chat(75, "m6", "yazilmaz"), "e6"), 200)
+            self.assertEqual(rows("SELECT message_id FROM chat_messages"), [("m5",)])
+            ban2 = dict(ban, banned_user={"user_id": 556, "username": "baska"})
+            self.assertEqual(self.webhook("moderation.banned", ban2, "b2"), 200)
+            self.assertEqual(rows("SELECT COUNT(*) FROM channel_bans"), [(2,)])
+            run(lambda db: app.prune_events(db, now=first + app.CFG["chat_retention_days"] * 86400 + 90))
+            for table in ("chat_messages", "chat_user_channels", "chat_users"):
+                self.assertEqual(rows(f"SELECT COUNT(*) FROM {table}"), [(0,)], table)
+            self.assertEqual(rows("SELECT COUNT(*) FROM channel_bans"), [(2,)])
+            app.CFG["collect_chat"] = True
+            run(app.sync_subscriptions)
+            self.assertEqual(mine(), [(75, "chat.message.sent"), (75, "moderation.banned")])
+
             # Ekip toplamayı kapatınca kanalın bütün verisi silinir ve aboneliği kapanır.
             self.assertEqual(call(self.base, "POST", f"/teams/{team['id']}/settings", sahip, {"collect": False})[0], 200)
             run(app.prune_events, app.sync_subscriptions)
@@ -2536,6 +2555,7 @@ class CrossBanTest(unittest.TestCase):
             self.assertEqual(mine(), [])
         finally:
             app.CFG["collect_events"] = False
+            app.CFG["collect_chat"] = True
             SUBS.clear()
 
 
