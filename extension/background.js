@@ -98,6 +98,7 @@ chrome.contextMenus.onClicked.addListener((info) => {
   });
 });
 
+// [sayfa-betigi] Buradan sonrası yalnızca içerik betiğine hizmet eder; mağaza paketine girmez (tools/paketle.py).
 // Kick sohbetindeki "Şüpheli" rozetleri: sayfadaki betik (kick.js) işaretlenen mesajları ve moderasyon
 // işlemlerini buradan ister. Token sayfaya hiç verilmez; istekler yalnızca buradan gider.
 const KICK_TEAM_TTL = 60_000;

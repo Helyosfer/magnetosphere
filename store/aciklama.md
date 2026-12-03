@@ -45,10 +45,9 @@ GÜVENLİK VE GİZLİLİK
 • Hesap silme: Hesabını ve verilerini istediğin an panelden silebilirsin.
 • Açık kaynak: Magnetosphere GPL-3.0 lisansıyla yayımlanır. Kaynak kodu: https://github.com/Helyosfer/magnetosphere
 
-YENİLİKLER (0.15.4)
-• Gizlilik politikası güncellendi ve daha ayrıntılı hale getirildi.
-• Ekip kanallarındaki spam ve bot saldırılarını daha iyi tanımak için altyapı iyileştirmeleri yapıldı.
-• Hesap silme işlemi, kanal kayıtlarındaki moderatör bilgilerini de kapsayacak şekilde genişletildi.
+YENİLİKLER (0.22.0)
+• Panel sadeleşti: nötr yüzeyler, tek vurgu rengi ve düz sekmeler. Kanal ve kullanıcı adları daha okunaklı bir yazı tipiyle görünür.
+• Ayarlar'dan Sade ya da Aurora temasını seçebilirsin.
 
 DESTEK VE GERİ BİLDİRİM
 Soru, sorun ve önerilerin için: destek@helyosfer.me
@@ -98,10 +97,9 @@ SECURITY AND PRIVACY
 • Account deletion: You can delete your account and data from the panel at any time.
 • Open source: Magnetosphere is released under the GPL-3.0 license. Source code: https://github.com/Helyosfer/magnetosphere
 
-WHAT'S NEW (0.15.4)
-• The privacy policy has been updated and made more detailed.
-• Infrastructure improvements to better recognise spam and bot attacks in team channels.
-• Account deletion now also removes moderator details from channel records.
+WHAT'S NEW (0.22.0)
+• The panel is simpler: neutral surfaces, a single accent color and flat tabs. Channel and user names use a more readable typeface.
+• Pick the Plain or Aurora theme in Settings.
 
 SUPPORT AND FEEDBACK
 For questions, problems and suggestions: destek@helyosfer.me
@@ -145,10 +143,9 @@ SEGURIDAD Y PRIVACIDAD
 • Eliminación de la cuenta: Puedes eliminar tu cuenta y tus datos desde el panel cuando quieras.
 • Código abierto: Magnetosphere se publica bajo la licencia GPL-3.0. Código fuente: https://github.com/Helyosfer/magnetosphere
 
-NOVEDADES (0.15.4)
-• La política de privacidad se ha actualizado y ahora es más detallada.
-• Mejoras de infraestructura para reconocer mejor los ataques de spam y bots en los canales del equipo.
-• Al eliminar la cuenta, ahora también se eliminan los datos del moderador de los registros de los canales.
+NOVEDADES (0.22.0)
+• El panel es más sencillo: superficies neutras, un solo color de acento y pestañas planas. Los nombres de canales y usuarios usan una tipografía más legible.
+• Elige el tema Sobrio o Aurora en Ajustes.
 
 SOPORTE Y COMENTARIOS
 Para preguntas, problemas y sugerencias: destek@helyosfer.me
@@ -192,10 +189,9 @@ SEGURANÇA E PRIVACIDADE
 • Exclusão da conta: Você pode excluir sua conta e seus dados pelo painel quando quiser.
 • Código aberto: O Magnetosphere é publicado sob a licença GPL-3.0. Código-fonte: https://github.com/Helyosfer/magnetosphere
 
-NOVIDADES (0.15.4)
-• A política de privacidade foi atualizada e ficou mais detalhada.
-• Melhorias de infraestrutura para reconhecer melhor ataques de spam e bots nos canais da equipe.
-• A exclusão da conta agora também remove os dados do moderador dos registros dos canais.
+NOVIDADES (0.22.0)
+• O painel ficou mais simples: superfícies neutras, uma única cor de destaque e abas planas. Nomes de canais e usuários usam uma fonte mais legível.
+• Escolha o tema Simples ou Aurora nas Configurações.
 
 SUPORTE E FEEDBACK
 Para dúvidas, problemas e sugestões: destek@helyosfer.me
@@ -239,10 +235,9 @@ Magnetosphere قائمة حظر مشتركة لمن يشرف على أكثر م�
 • حذف الحساب: يمكنك حذف حسابك وبياناتك من اللوحة في أي وقت.
 • مفتوح المصدر: يُنشر Magnetosphere بترخيص GPL-3.0. الشيفرة المصدرية: https://github.com/Helyosfer/magnetosphere
 
-الجديد (0.15.4)
-• تم تحديث سياسة الخصوصية وأصبحت أكثر تفصيلًا.
-• تحسينات في البنية التحتية للتعرّف بشكل أفضل على هجمات الرسائل المزعجة والروبوتات في قنوات الفريق.
-• حذف الحساب يزيل الآن أيضًا بيانات المشرف من سجلات القنوات.
+الجديد (0.22.0)
+• أصبحت اللوحة أبسط: أسطح محايدة ولون تمييز واحد وتبويبات مسطّحة. تظهر أسماء القنوات والمستخدمين بخط أوضح.
+• اختر مظهر «بسيط» أو «أورورا» من الإعدادات.
 
 الدعم والملاحظات
 للأسئلة والمشكلات والاقتراحات: destek@helyosfer.me
@@ -286,10 +281,9 @@ SICHERHEIT UND DATENSCHUTZ
 • Konto löschen: Du kannst dein Konto und deine Daten jederzeit im Panel löschen.
 • Open Source: Magnetosphere steht unter der GPL-3.0-Lizenz. Quellcode: https://github.com/Helyosfer/magnetosphere
 
-NEU IN 0.15.4
-• Die Datenschutzerklärung wurde aktualisiert und ausführlicher gestaltet.
-• Verbesserungen der Infrastruktur, um Spam- und Bot-Angriffe in Teamkanälen besser zu erkennen.
-• Beim Löschen des Kontos werden jetzt auch Moderatorangaben aus Kanaldatensätzen entfernt.
+NEU IN 0.22.0
+• Das Panel ist schlichter: neutrale Flächen, eine einzige Akzentfarbe und flache Tabs. Kanal- und Nutzernamen erscheinen in einer besser lesbaren Schrift.
+• Wähle in den Einstellungen das Design Schlicht oder Aurora.
 
 SUPPORT UND FEEDBACK
 Für Fragen, Probleme und Vorschläge: destek@helyosfer.me
@@ -333,10 +327,9 @@ SÉCURITÉ ET CONFIDENTIALITÉ
 • Suppression du compte : tu peux supprimer ton compte et tes données depuis le panneau à tout moment.
 • Open source : Magnetosphere est publié sous licence GPL-3.0. Code source : https://github.com/Helyosfer/magnetosphere
 
-NOUVEAUTÉS (0.15.4)
-• La politique de confidentialité a été mise à jour et rendue plus détaillée.
-• Améliorations de l'infrastructure pour mieux reconnaître les attaques de spam et de bots dans les chaînes de l'équipe.
-• La suppression du compte retire désormais aussi les informations du modérateur des registres des chaînes.
+NOUVEAUTÉS (0.22.0)
+• Le panneau est plus simple : surfaces neutres, une seule couleur d'accent et onglets plats. Les noms de chaînes et d'utilisateurs s'affichent dans une police plus lisible.
+• Choisissez le thème Sobre ou Aurora dans les Paramètres.
 
 SUPPORT ET RETOURS
 Pour toute question, tout problème ou toute suggestion : destek@helyosfer.me
@@ -380,10 +373,9 @@ Magnetosphere можно использовать одному и вести с�
 • Удаление аккаунта: ты можешь в любой момент удалить свой аккаунт и данные из панели.
 • Открытый исходный код: Magnetosphere распространяется по лицензии GPL-3.0. Исходный код: https://github.com/Helyosfer/magnetosphere
 
-ЧТО НОВОГО (0.15.4)
-• Политика конфиденциальности обновлена и стала подробнее.
-• Улучшения инфраструктуры для лучшего распознавания спама и атак ботов на каналах команды.
-• При удалении аккаунта теперь также удаляются данные модератора из записей каналов.
+ЧТО НОВОГО (0.22.0)
+• Панель стала проще: нейтральные поверхности, один акцентный цвет и плоские вкладки. Названия каналов и ники показаны более читаемым шрифтом.
+• Выберите тему «Простая» или «Аврора» в настройках.
 
 ПОДДЕРЖКА И ОБРАТНАЯ СВЯЗЬ
 Вопросы, проблемы и предложения: destek@helyosfer.me
@@ -427,10 +419,9 @@ KEAMANAN DAN PRIVASI
 • Hapus akun: Kamu bisa menghapus akun dan datamu dari panel kapan saja.
 • Sumber terbuka: Magnetosphere dirilis dengan lisensi GPL-3.0. Kode sumber: https://github.com/Helyosfer/magnetosphere
 
-YANG BARU (0.15.4)
-• Kebijakan privasi diperbarui dan dibuat lebih rinci.
-• Peningkatan infrastruktur untuk lebih mengenali serangan spam dan bot di channel tim.
-• Penghapusan akun kini juga menghapus data moderator dari catatan channel.
+YANG BARU (0.22.0)
+• Panel jadi lebih sederhana: permukaan netral, satu warna aksen, dan tab datar. Nama channel dan pengguna memakai huruf yang lebih mudah dibaca.
+• Pilih tema Polos atau Aurora di Pengaturan.
 
 DUKUNGAN DAN MASUKAN
 Untuk pertanyaan, masalah, dan saran: destek@helyosfer.me
