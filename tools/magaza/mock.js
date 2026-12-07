@@ -81,6 +81,13 @@
   };
 
   const store = { token: "demo", teamId: 1, lang: L, server: "https://magnetosphere.helyosfer.me" };
+  // Görselde "politika güncellendi" şeridi ve zildeki yeni sürüm noktası çıkmasın: ikisi de okunmuş sayılır.
+  // Değerler panelin kendi betiklerinden (server-url.js, notes.js) okunur; bu dosya onlardan önce yüklenir.
+  let policySeen, notesSeen;
+  Object.defineProperties(store, {
+    policySeen: { enumerable: true, get: () => policySeen ?? (typeof POLICY_VERSION === "string" ? POLICY_VERSION : undefined), set: (v) => { policySeen = v; } },
+    notesSeen: { enumerable: true, get: () => notesSeen ?? (typeof RELEASE_NOTES === "object" ? RELEASE_NOTES[0].version : undefined), set: (v) => { notesSeen = v; } },
+  });
   window.chrome = {
     i18n: { getUILanguage: () => L },
     runtime: { sendMessage: async () => ({ ok: true }), getManifest: () => ({ version: "0.0.0" }) },

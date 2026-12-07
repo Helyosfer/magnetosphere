@@ -55,8 +55,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def chromium():
-    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
+    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome"):
         if path := shutil.which(name):
+            return path
+    # Windows'ta Chrome PATH'te olmaz; olağan kurulum yerlerine bakılır.
+    for path in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                 r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"):
+        if pathlib.Path(path).exists():
             return path
     sys.exit("Chromium bulunamadı.")
 
