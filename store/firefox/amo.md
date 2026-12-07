@@ -1,0 +1,74 @@
+# Firefox Add-ons (AMO) sayfası
+
+Paket: `python tools/paketle.py --firefox` → `dist/magnetosphere-<sürüm>-firefox.zip`.
+Gizlilik politikası kutusuna [`privacy-policy-en.txt`](privacy-policy-en.txt) yapıştırılır (docs/privacy.html'in
+İngilizce bölümü; politika değişince yeniden üretilmeli).
+
+| Alan | Değer |
+|---|---|
+| Name | Magnetosphere |
+| Summary | manifest'teki açıklama (kendiliğinden gelir) |
+| This add-on is experimental | işaretsiz |
+| Requires payment… | işaretsiz |
+| Categories | Social & Communication |
+| Support email | destek@helyosfer.me |
+| Support website | https://github.com/Helyosfer/magnetosphere |
+| License | GNU General Public License v3.0 only |
+| This add-on has a Privacy Policy | işaretli, metin `privacy-policy-en.txt` |
+
+Davet sayfası köprüsü (yalnızca magnetosphere.helyosfer.me/join üzerinde çalışan içerik betiği) Firefox paketine
+girdiğinde açıklamadaki "No unnecessary access" maddesi güncellenmeli.
+
+## Description
+
+```text
+Magnetosphere is a shared ban list for people who moderate more than one Kick channel.
+
+No need to ban a troll or spam bot on every channel one by one. Type the username once and Magnetosphere applies the ban to every channel on your list. Who banned whom, when and why is recorded too.
+
+You can use Magnetosphere on your own and set up your ban list without inviting anyone. With a team, everyone sees the same list, and a ban placed by one moderator is applied to all of the team's channels.
+
+FEATURES
+• Ban across channels: Ban permanently on every channel in one go, or time a user out for 10 minutes, 1 hour, 1 day or 7 days.
+• Automatic cross-ban: A ban issued on Kick in one of the team's channels can also be applied to the team's other channels. Turn it on in the Team tab; it is off by default.
+• Bulk ban: Paste usernames or upload them from a .txt, .csv or .json file (up to 6,000 names at once).
+• Runs in the background: Long lists keep being processed on the server, even if you close the panel or the browser.
+• List and history: See permanent bans and active timeouts under List, and removed bans and ended timeouts under History. Who placed each ban, when, why and on which channels is recorded.
+• Retry and undo: Retry a ban that couldn't be applied on a channel, or remove a ban from every channel, with one click.
+• Unban by name: Type a username to lift the ban on every channel. Bans placed manually on Kick or before Magnetosphere are lifted too.
+• Right-click to ban: On kick.com, open the user's card in chat, right-click their name and choose "Ban on all team channels". The panel opens with that name.
+• Team roles: Decide who can do what with owner, admin, moderator and viewer roles.
+• 9 languages and two themes: English, Turkish, German, Spanish, French, Indonesian, Portuguese, Russian and Arabic; Plain or Aurora theme.
+
+HOW TO START
+1. Add the extension and sign in with your Kick account.
+2. Click "Start on my own", or enter the code of the team that invited you.
+3. Add the channels you moderate. You can now manage bans on all of them from one place.
+
+SECURITY AND PRIVACY
+• Your password stays with you: You sign in on Kick's own page; the extension never sees your Kick password.
+• Official API: Bans are placed through Kick's official API, with your own moderator permissions. For a ban to apply on a channel where you're not a moderator, that channel's streamer must have shared their permission with the team.
+• The streamer decides: If you're a streamer, only you decide whether the team can ban with your permission. This sharing is off for everyone by default.
+• Your data is encrypted: Your Kick access tokens and team invite codes are stored encrypted on the server, and the connection between the extension and the server is always encrypted (HTTPS).
+• No unnecessary access: The extension doesn't inject code into the sites you visit and doesn't read your browsing history.
+• Channel events: Ban events from channels added to a team are received through Kick's official system for automatic cross-ban. Chat messages are not collected; see the privacy policy for details.
+• Account deletion: You can delete your account and data from the panel at any time.
+• Open source: Magnetosphere is released under the GPL-3.0 license. Source code: https://github.com/Helyosfer/magnetosphere
+
+SUPPORT AND FEEDBACK
+For questions, problems and suggestions: destek@helyosfer.me
+
+Magnetosphere is an independent project; it is not affiliated with or endorsed by Kick.
+```
+
+## Notes to Reviewer
+
+```text
+No build step, minifier or bundler: every file in the package is the plain source from https://github.com/Helyosfer/magnetosphere (extension/ folder). The package is produced by tools/paketle.py --firefox, which only (1) writes the Firefox manifest (background.scripts, browser_specific_settings, host_permissions; removes the Chrome-only "key", "externally_connectable" and the development-only content script), (2) leaves out the development-only Kick page script files, and (3) removes the importScripts line from background.js because Firefox loads i18n.js and server-url.js through background.scripts.
+
+What it does: the panel talks only to our server, https://magnetosphere.helyosfer.me (source in server/ of the same repository). The server places bans through Kick's official public API with the OAuth permissions the user grants (scopes: user:read channel:read moderation:ban). Sign-in uses identity.launchWebAuthFlow; the extension never sees the Kick password.
+
+Data sent to the server (declared as authenticationInfo and personallyIdentifyingInfo): the session token issued after Kick sign-in, the user's Kick username/ID, and the usernames, reasons and durations of bans the user submits. Privacy policy: https://magnetosphere.helyosfer.me/privacy
+
+Testing: signing in requires a Kick account (free at kick.com). After signing in, click "Start on my own"; your own channel is added. You can then ban/unban a test username on your own channel from the Ban tab.
+```

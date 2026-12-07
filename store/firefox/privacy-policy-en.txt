@@ -1,0 +1,172 @@
+Magnetosphere Privacy Policy and Privacy Notice
+
+Last updated: 3 December 2026
+
+General Information and Scope
+
+Magnetosphere is an independent, open-source software service comprising a browser extension and its associated server infrastructure (magnetosphere.helyosfer.me), designed to enable moderation teams operating on the Kick platform to manage user ban records in a shared and coordinated manner. Magnetosphere has no institutional affiliation with Kick.
+
+This Privacy Policy provides information on the personal data processing activities carried out in connection with the provision and development of the service, their purposes and legal grounds, the method of collection, the parties to whom data is transferred, retention conditions and the rights of data subjects. It constitutes a privacy notice under Article 10 of the Turkish Personal Data Protection Law No. 6698 (KVKK).
+
+Given the open-source nature of Magnetosphere, users may connect the browser extension to server infrastructures operated by third parties. Processing carried out through such infrastructures falls under the responsibility of their respective operators. This Policy applies exclusively to services provided through magnetosphere.helyosfer.me.
+
+Summary
+
+• Processing is limited to what is necessary to provide and develop the service.
+• Personal data is not sold and is not used for advertising or marketing.
+• Kick account passwords are never accessed; email addresses and browsing history are not retained.
+• Moderation (ban) events from channels included in teams are received through Kick's official infrastructure and processed to combat spam and abuse. As of 3 December 2026 chat messages are no longer collected; messages collected before that date are deleted automatically within 14 days at the latest, and only anonymised samples are kept to develop the service.
+• Users may delete their accounts through the extension at any time; data subjects may submit requests concerning data relating to them.
+
+1. Scope of Personal Data Processed
+
+1.1. Data Relating to Service Users
+
+The following categories of data are processed in connection with the use of Magnetosphere:
+• Account and identification data: the Kick user ID and username obtained through authentication with Kick.
+• Access and authorisation data: access tokens issued by Kick so that moderation actions may be performed on the user's behalf. These are stored in encrypted form on the server.
+• Session data: session tokens used to maintain authorised communication between the extension and the server. Only cryptographic hashes of these tokens are stored, and sessions expire after 30 days of inactivity.
+• Team and organisational data: team memberships, user roles, channels included in teams, bans issued or lifted, their reasons and durations, the users who performed them and when, per-channel results, the processing status of bulk imports, and broadcaster authority-sharing preferences.
+
+Permissions requested from Kick are limited to user information, channel information and the permissions necessary to perform moderation actions. Email addresses that Kick may transmit during authentication are not retained. Language preferences are transmitted with each request so that responses can be provided in the relevant language, but are not stored on the server.
+
+1.2. Chat and Moderation Data Relating to Team Channels
+
+Once a channel is included in a Magnetosphere team, ban events occurring in that channel are transmitted to the server through Kick's official event notification mechanism (webhooks). Data acquisition is limited to channels included in teams; Magnetosphere does not monitor channels outside this scope, systematically read webpage contents, or perform web scraping.
+
+As of 3 December 2026 chat messages are no longer collected and no chat events are received from Kick. The chat participant data and chat content described below relate only to records collected before that date; those records are deleted at the latest when the 14-day retention period ends. This Policy will be updated before any collection of chat messages resumes.
+
+The categories of data processed in this context are as follows:
+• Chat participant data: Kick user ID and username, first and most recent message dates in team channels, per-channel message counts, user badges and account verification status.
+• Chat content: message text, the channel in which it was sent and the time of sending. This data is deleted automatically at the end of a 14-day retention period.
+• Moderation events: the Kick IDs and usernames of the person subject to a ban and of the person performing it, together with the reason, time and duration. Bans issued through Kick's own moderation interface are also included.
+
+Under the current service configuration, chat messages and information about chat participants are not made available to team members, and event data is not used by Magnetosphere to take automated decisions about data subjects. Only in the preview list of automatic cross-ban are the team's moderators shown information about bans placed in their own team channels in the last 7 days that were not carried over to the other channels (the banned username, source channel, moderator, reason and the channels the ban would be applied to). This Policy will be updated before any change to these practices.
+
+Automatic cross-ban: if the team owner turns this feature on, a ban placed on Kick by a moderator in one of the team's channels is automatically applied to the team's other channels as well. This is carried out exclusively with the Kick permissions of team members who have explicitly allowed their permission to be used for automatic bans; the permission of members who have not allowed it, and the authority that broadcasters share only for manual actions, are not used for this purpose. Bans placed by moderators who are not team members are not carried over unless the team owner chooses otherwise; they are only shown in the preview list. The decision to ban belongs to the moderator; Magnetosphere only carries that decision to the other channels of the same team and makes no assessment of its own. Bans placed by bots and automated moderation tools are not carried over unless the team owner chooses otherwise. The feature is off by default; a preview mode shows what would be carried over without applying any ban, and if an unusual number of bans arrives within a short time, the system switches back to preview mode on its own. The team owner can turn the feature off at any time, and members can withdraw their permission at any time. Automatically applied bans are shown in the team's records together with their source and reason, and can be lifted in a single action.
+
+Team owners may request that data collection for their team be discontinued by writing to destek@helyosfer.me. Where a channel is no longer included in any team with collection enabled, event data obtained from that channel is deleted within 15 minutes at the latest.
+
+1.3. Data Relating to Persons Subject to Moderation
+
+Where a ban is issued through Magnetosphere, the Kick user ID, username, reason and duration relating to the person concerned are recorded in the relevant team's moderation records. Access to these records is limited to members of that team. Bans applied on the Kick platform fall within the authority of the relevant channel, which alone may lift them.
+
+1.4. Anonymised Data
+
+To develop the service, chat messages are anonymised and transferred to a separate dataset before their 14-day retention period ends. This dataset contains no user ID, username, channel or exact time of sending; usernames and channel names, user mentions, links, email addresses and phone numbers are removed from message text. The dataset contains only the cleaned message text, the day and hour of sending, badge types, account verification status, a coarse indicator of account age, and whether the account that wrote the message was banned. Messages from accounts marked as bots and messages consisting only of emotes are not included. As the collection of chat messages was discontinued on 3 December 2026, messages written after that date are not added to the dataset.
+
+As anonymised data cannot be linked to an identifiable person, it may be retained indefinitely. If a record is nevertheless found to be linkable to a person, it is deleted. Messages from channels removed from teams that had not been anonymised by the time of removal are not added to this dataset.
+
+1.5. Method of Collection
+
+Personal data is collected electronically and by automated means: through Kick's official application programming interface (API) during authentication, through the browser extension during use of the service, and through Kick's official webhook infrastructure for events in team channels.
+
+2. Purposes and Legal Grounds for Processing
+
+2.1. Purposes
+
+• Operation of the service: authentication, team and channel management, issuing and lifting bans, and providing shared moderation records to authorised team members.
+• Supporting moderation: early detection of automated spam and cross-channel abusive behaviour, and facilitating the review of unban requests.
+• Development of the service: assessing common spam and abuse patterns, improving existing functionality and developing new moderation features such as suspicious-account notifications.
+
+Personal data is not used for purposes outside the scope of Magnetosphere services.
+
+2.2. Legal Grounds
+
+Personal data relating to user accounts and team organisations is processed for the establishment and performance of the service relationship, pursuant to Article 5(2)(c) KVKK and Article 6(1)(b) of the General Data Protection Regulation (GDPR).
+
+Personal data relating to chat and moderation events is processed on the basis of the legitimate interest in protecting channel communities against spam, harassment and abuse, pursuant to Article 5(2)(f) KVKK and Article 6(1)(f) GDPR. As such data is shared by data subjects themselves in public chat, this processing may also rely on Article 5(2)(d) KVKK, limited to the purpose for which the data was made public.
+
+Processed data is not analysed for the purpose of identifying or inferring special categories of personal data, such as health, religious beliefs or political opinions.
+
+3. Local Storage and Operation of the Browser Extension
+
+To provide its functionality, the extension stores the session token, the active team selection, the server address, the language preference and markers of which announcements and release notes have been seen in the user's browser storage. When the extension interface is opened, current service announcements are fetched from the server; this request carries neither the session token nor any other information about the user, and whether an announcement has been seen is not reported to the server. Unsent moderation form contents are also stored locally so that they are not lost when the interface is closed, and are deleted when the session ends.
+
+The extension does not inspect the contents of visited webpages and does not collect browsing history. The context menu on kick.com is used solely to pass the text or username selected by the user to the extension interface. For file-based bulk imports, the file is processed in the user's browser and only the usernames it contains are sent to the server.
+
+3.1. Invitation Links
+
+Invitation codes are placed in the part of the link following the # character. This part is not transmitted to the server and is passed directly to the extension on the user's device. Before membership is confirmed, the team's name and owner are shown to the user, and membership is subject to the user's approval. The invitation page does not use cookies.
+
+3.2. Broadcaster Authority Sharing
+
+Access permissions issued by Kick are, by default, used only for actions initiated directly by the user concerned. Where a broadcaster enables authority sharing for their own channel, bans issued by moderators of the relevant team may also be applied in the broadcaster's channel using the broadcaster's authority. This feature is disabled by default and may be turned off by the user at any time.
+
+4. Technical Logs
+
+To ensure continuity of service and resolve technical issues, the types and results of requests sent to the server (for example GET /me → 200) are recorded in technical logs. Beyond this, detailed records are created only for usernames of bulk-import entries postponed due to Kick's rate limits, and for technical error traces needed to investigate unexpected failures.
+
+IP addresses, session tokens and Kick access tokens are not included in technical logs. To prevent abuse of authentication attempts, IP addresses are processed in temporary memory only, for no more than 10 minutes. No analytics or tracking tools are used. To follow the development of the service, only daily totals that cannot be linked to any person, team or channel (for example the number of bans or new teams per day) are kept.
+
+5. Transfers and Service Providers
+
+Personal data is not sold, used for advertising or shared for marketing purposes. The following service providers are used to meet the technical requirements of the service:
+• Kick: authentication and moderation requests are carried out through Kick's official API; moderation events are received through its official webhook infrastructure.
+• Cloudflare: internet traffic is routed through Cloudflare to protect the server infrastructure against attacks. Cloudflare may process IP addresses and request information while relaying traffic (Cloudflare Privacy Policy).
+• Server infrastructure provider: data is stored on rented virtual server infrastructure.
+• Google Drive: backups made to protect against data loss are kept in a Google Drive account owned by Magnetosphere. Access tokens remain encrypted in database backups; full server backups are encrypted before leaving the server, and the decryption key is held exclusively by Magnetosphere.
+• Anthropic: Anthropic's AI-assisted development tools are used in developing the service, investigating technical issues and analysing spam patterns. In these processes, a limited portion of the records held on the server (for example ban reasons and examples of spam messages) may be processed by these tools. Such processing is carried out solely to develop and protect the service. In addition, a limited number of chat messages written in team channels that a code-based pre-check identifies as possible spam, fraud or harassment may, after identifiers such as usernames, channel names, links and numbers have been removed, be automatically classified through Anthropic's Claude API to determine the type of content. This classification serves to measure and improve the accuracy of the moderation tools; it does not by itself lead to a ban or any similar outcome, and its results are deleted after the same period as chat messages. This automatic classification was discontinued on 3 December 2026, together with the collection of chat messages (Anthropic Privacy Policy).
+
+5.1. International Transfers
+
+The infrastructure used by Cloudflare, Google and Anthropic may be located outside the Republic of Türkiye, including in the United States. Personal data is transferred to these providers only for the purposes stated above and only to the extent those purposes require.
+
+6. Information Security
+
+To protect the confidentiality and integrity of processed data, Kick access tokens and team invite codes are stored in encrypted form, only cryptographic hashes of session tokens are stored, and all communication is encrypted using HTTPS. The server infrastructure and source code are reviewed regularly with the assistance of cybersecurity-focused AI tools. Security vulnerabilities may be reported to destek@helyosfer.me.
+
+7. Retention Periods
+
+• Data category: Retention period
+• Chat messages: 14 days (no longer collected as of 3 December 2026)
+• Anonymised message samples: Indefinitely (cannot be linked to an identifiable person)
+• Chat participant summary records: 14 days from the person's most recent message in the channel (no new records are created as of 3 December 2026)
+• Channel moderation events: For as long as the channel is in a team with collection enabled
+• Automatic cross-ban records (including the preview list): Preview records 7 days, others 30 days; within 15 minutes at the latest once the channel is removed from the team
+• Automatic classification results for suspicious messages: 14 days
+• Account and team data: Until the account or team is deleted
+• Sessions: 30 days from last use
+• Database backups: 14 days on the server, up to 90 days on Google Drive (chat message text is not included in these backups)
+• Encrypted full server backups: 20 days on Google Drive
+
+Backups are deleted automatically when their retention period expires and are used solely to restore the service after a system failure or data loss.
+
+8. Deletion and Data Subject Rights
+
+8.1. Account Deletion
+
+Users may delete their accounts through the "Delete my account" option in the browser extension. This immediately deletes the user's active sessions, team memberships, Kick access authorisations, pending bulk imports, teams of which the user is the sole member, and records relating to the user derived from chat events.
+
+Actions performed by the user that appear in other teams' moderation histories or in channel moderation events may be retained to preserve record integrity; however, the user's name and identifier are removed from these records. Owners of teams with more than one member must transfer ownership or delete the team before deleting their account.
+
+8.2. Deletion of Team Records
+
+Team owners may delete their teams. Team owners and administrators may clear past moderation records using the "Delete history" function. Team members may leave a team at any time.
+
+8.3. Data Subject Rights and Requests
+
+Irrespective of whether they use Magnetosphere, data subjects whose personal data is processed have the following rights under Article 11 KVKK and the GDPR:
+• to learn whether their personal data is processed and, if so, to request information about it;
+• to learn the purpose of processing and whether the data is used in line with that purpose;
+• to know the third parties, in Türkiye or abroad, to whom the data is transferred;
+• to request the rectification of incomplete or inaccurate data and its erasure, and the notification of these actions to recipients;
+• to object to processing, and to object to a result against them arising solely from analysis by automated systems;
+• to claim compensation for damage suffered as a result of unlawful processing.
+
+Requests may be submitted to destek@helyosfer.me, stating the Kick username, and are concluded free of charge within 30 days at the latest. If a request is rejected, the response is found insufficient or no response is given in time, data subjects may lodge a complaint with the Turkish Personal Data Protection Board (KVKK) or, if resident in the European Union, with the data protection authority of their country. Users may also revoke the access granted to Magnetosphere at any time through their Kick account settings.
+
+9. Updates to this Policy
+
+Changes to this Policy are published by updating the text and the last updated date. Changes that materially affect the scope of processing or the rights of data subjects are also announced on the extension's store page and in the extension interface.
+
+Revision History
+
+• 3 December 2026: the collection of chat messages and the automatic classification of suspicious messages were discontinued. Messages collected earlier and chat participant summary records are deleted within 14 days at the latest. Moderation (ban) events continue to be received.
+• 1 December 2026: information was added on automatic cross-ban, daily totals, the automatic classification of suspicious chat messages, in-extension announcements and the related retention periods.
+• 30 November 2026: information was added on chat and moderation events in team channels, the method of collection, legal grounds, data subject rights, the anonymised dataset and service providers located outside Türkiye (Cloudflare, Google, Anthropic); the text was restructured.
+
+10. Data Controller and Contact
+
+Data controller: Helyosfer, who develops and operates Magnetosphere
+Email: destek@helyosfer.me

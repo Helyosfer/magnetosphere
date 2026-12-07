@@ -30,15 +30,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 // Davet sayfası (sunucunun /join adresi) kodu buraya verir. Katılma kendiliğinden olmaz: panel açılınca
-// kullanıcıya sorulur. Hangi sitelerin mesaj atabileceğini manifest'teki externally_connectable belirler.
+// kullanıcıya sorulur. Chrome'da sayfa doğrudan mesaj atar (manifest'teki externally_connectable). Firefox bunu
+// desteklemez; orada yalnızca davet sayfasında çalışan davet-koprusu.js mesajı aynı biçimde iletir.
 const INVITE_ORIGINS = ["https://magnetosphere.helyosfer.me"];
 
-chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
-  if (!INVITE_ORIGINS.includes(sender.origin)) return;
+function inviteMessage(msg, origin, sendResponse) {
+  if (!INVITE_ORIGINS.includes(origin)) return;
   if (msg?.type === "ping") return sendResponse({ ok: true });
   if (msg?.type !== "invite" || !/^[A-Za-z0-9_-]{6,64}$/.test(msg.code || "")) return sendResponse({ ok: false });
   (async () => {
-    await chrome.storage.local.set({ pendingInvite: { code: msg.code, server: sender.origin, at: Date.now() } });
+    await chrome.storage.local.set({ pendingInvite: { code: msg.code, server: origin, at: Date.now() } });
     // Panel kendiliğinden açılamazsa (eski Chrome, odakta olmayan pencere) sayfa simgeye tıklamayı söyler.
     let opened = false;
     try {
@@ -48,6 +49,20 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     return { ok: true, opened };
   })().then(sendResponse, () => sendResponse({ ok: false }));
   return true;
+}
+
+chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => inviteMessage(msg, sender.origin, sendResponse));
+
+// Firefox köprüsü: mesaj bu uzantının bir sekmedeki içerik betiğinden gelmeli; köken o sekmenin adresinden alınır.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== "davet-koprusu" || sender.id !== chrome.runtime.id || !sender.tab || !sender.url) return;
+  let origin;
+  try {
+    origin = new URL(sender.url).origin;
+  } catch {
+    return;
+  }
+  return inviteMessage(msg.msg, origin, sendResponse);
 });
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {

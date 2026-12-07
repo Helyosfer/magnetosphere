@@ -11,6 +11,7 @@
       stepJoinReady: "Ekibe katıl'a bas, eklentide çıkan onayı kabul et.",
       copy: "Kopyala", copied: "Kopyalandı",
       install: "Chrome Web Store'dan kur", join: "Ekibe katıl",
+      installFx: "Firefox Eklentileri'nden kur",
       mobile: "Magnetosphere bilgisayardaki Chrome'da çalışır; telefonda kurulamaz. Bu bağlantıyı bilgisayarında aç.",
       otherBrowser: "Magnetosphere bu tarayıcıda çalışmaz. Bu bağlantıyı bilgisayarında Chrome'da (ya da Edge, Brave gibi Chromium tabanlı bir tarayıcıda) aç.",
       copyLink: "Bağlantıyı kopyala", linkCopied: "Bağlantı kopyalandı",
@@ -29,6 +30,7 @@
       stepJoinReady: "Press Join team and accept the prompt in the extension.",
       copy: "Copy", copied: "Copied",
       install: "Install from the Chrome Web Store", join: "Join team",
+      installFx: "Install from Firefox Add-ons",
       mobile: "Magnetosphere runs in Chrome on a computer; it can't be installed on a phone. Open this link on your computer.",
       otherBrowser: "Magnetosphere doesn't work in this browser. Open this link in Chrome on your computer (or a Chromium-based browser like Edge or Brave).",
       copyLink: "Copy link", linkCopied: "Link copied",
@@ -47,6 +49,7 @@
       stepJoinReady: "Pulsa Unirse al equipo y acepta la confirmación en la extensión.",
       copy: "Copiar", copied: "Copiado",
       install: "Instalar desde Chrome Web Store", join: "Unirse al equipo",
+      installFx: "Instalar desde Complementos de Firefox",
       mobile: "Magnetosphere funciona en Chrome en una computadora; no se puede instalar en el teléfono. Abre este enlace en tu computadora.",
       otherBrowser: "Magnetosphere no funciona en este navegador. Abre este enlace en Chrome en tu computadora (o en un navegador basado en Chromium, como Edge o Brave).",
       copyLink: "Copiar enlace", linkCopied: "Enlace copiado",
@@ -65,6 +68,7 @@
       stepJoinReady: "Clique em Entrar na equipe e aceite a confirmação na extensão.",
       copy: "Copiar", copied: "Copiado",
       install: "Instalar pela Chrome Web Store", join: "Entrar na equipe",
+      installFx: "Instalar pelos Complementos do Firefox",
       mobile: "O Magnetosphere funciona no Chrome do computador; não dá para instalar no celular. Abra este link no seu computador.",
       otherBrowser: "O Magnetosphere não funciona neste navegador. Abra este link no Chrome do seu computador (ou em um navegador baseado em Chromium, como Edge ou Brave).",
       copyLink: "Copiar link", linkCopied: "Link copiado",
@@ -83,6 +87,7 @@
       stepJoinReady: "اضغط «الانضمام إلى الفريق» ثم وافق على التأكيد في الإضافة.",
       copy: "نسخ", copied: "تم النسخ",
       install: "التثبيت من Chrome Web Store", join: "الانضمام إلى الفريق",
+      installFx: "التثبيت من إضافات Firefox",
       mobile: "يعمل Magnetosphere في Chrome على الكمبيوتر ولا يمكن تثبيته على الهاتف. افتح هذا الرابط على جهاز الكمبيوتر.",
       otherBrowser: "لا يعمل Magnetosphere في هذا المتصفح. افتح هذا الرابط في Chrome على جهاز الكمبيوتر (أو في متصفح مبني على Chromium مثل Edge أو Brave).",
       copyLink: "نسخ الرابط", linkCopied: "تم نسخ الرابط",
@@ -101,6 +106,7 @@
       stepJoinReady: "Klicke auf Team beitreten und bestätige in der Erweiterung.",
       copy: "Kopieren", copied: "Kopiert",
       install: "Im Chrome Web Store installieren", join: "Team beitreten",
+      installFx: "Aus den Firefox-Add-ons installieren",
       mobile: "Magnetosphere läuft in Chrome auf dem Computer und lässt sich nicht auf dem Handy installieren. Öffne diesen Link auf deinem Computer.",
       otherBrowser: "Magnetosphere funktioniert in diesem Browser nicht. Öffne diesen Link auf deinem Computer in Chrome (oder einem Chromium-Browser wie Edge oder Brave).",
       copyLink: "Link kopieren", linkCopied: "Link kopiert",
@@ -119,6 +125,7 @@
       stepJoinReady: "Clique sur Rejoindre l'équipe et accepte la confirmation dans l'extension.",
       copy: "Copier", copied: "Copié",
       install: "Installer depuis le Chrome Web Store", join: "Rejoindre l'équipe",
+      installFx: "Installer depuis les modules Firefox",
       mobile: "Magnetosphere fonctionne dans Chrome sur ordinateur ; il ne s'installe pas sur téléphone. Ouvre ce lien sur ton ordinateur.",
       otherBrowser: "Magnetosphere ne fonctionne pas dans ce navigateur. Ouvre ce lien dans Chrome sur ton ordinateur (ou dans un navigateur basé sur Chromium comme Edge ou Brave).",
       copyLink: "Copier le lien", linkCopied: "Lien copié",
@@ -137,6 +144,7 @@
       stepJoinReady: "Нажми «Вступить в команду» и подтверди в расширении.",
       copy: "Копировать", copied: "Скопировано",
       install: "Установить из Chrome Web Store", join: "Вступить в команду",
+      installFx: "Установить из дополнений Firefox",
       mobile: "Magnetosphere работает в Chrome на компьютере, на телефон его не установить. Открой эту ссылку на компьютере.",
       otherBrowser: "Magnetosphere не работает в этом браузере. Открой ссылку в Chrome на компьютере (или в браузере на основе Chromium, например Edge или Brave).",
       copyLink: "Копировать ссылку", linkCopied: "Ссылка скопирована",
@@ -155,6 +163,7 @@
       stepJoinReady: "Klik Gabung ke tim lalu terima konfirmasi di ekstensi.",
       copy: "Salin", copied: "Tersalin",
       install: "Pasang dari Chrome Web Store", join: "Gabung ke tim",
+      installFx: "Pasang dari Add-ons Firefox",
       mobile: "Magnetosphere berjalan di Chrome di komputer; tidak bisa dipasang di ponsel. Buka tautan ini di komputermu.",
       otherBrowser: "Magnetosphere tidak berfungsi di browser ini. Buka tautan ini di Chrome di komputermu (atau browser berbasis Chromium seperti Edge atau Brave).",
       copyLink: "Salin tautan", linkCopied: "Tautan tersalin",
@@ -169,7 +178,13 @@
   const STORE_ID = "kjbbjooackbcfeeoolkfpmdbkomjiflh";
   const lang = (navigator.languages || [navigator.language || "en"])
     .map((l) => l.slice(0, 2).toLowerCase()).find((l) => TEXT[l]) || "en";
-  const t = TEXT[lang];
+  const t = { ...TEXT[lang] };
+  // Firefox'ta eklenti Firefox Eklentileri'nden kurulur; sayfa uzantıyla davet-koprusu.js üzerinden konuşur.
+  const firefox = /Firefox\//.test(navigator.userAgent) && !/Android|Mobile/i.test(navigator.userAgent);
+  if (firefox) {
+    t.install = t.installFx;
+    for (const key of ["stepInstall", "sent"]) t[key] = t[key].replaceAll("Chrome", "Firefox");
+  }
   const $ = (id) => document.getElementById(id);
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
@@ -218,7 +233,7 @@
   const ua = navigator.userAgent;
   const mobile = navigator.userAgentData?.mobile ?? (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)
     || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1));
-  if (mobile || !window.chrome) {
+  if (mobile || (!window.chrome && !firefox)) {
     $("notice").textContent = mobile ? t.mobile : t.otherBrowser;
     $("notice").hidden = false;
     $("install").hidden = true;
@@ -228,8 +243,20 @@
 
   // Sunucu, izin verilen eklenti kimliklerini sayfaya yazar; tanımlı değilse mağazadaki kimlik denenir.
   const raw = document.querySelector("main").dataset.ids || "";
-  const ids = raw ? raw.split(",") : [STORE_ID];
-  const send = (id, msg) => new Promise((resolve) => {
+  const ids = firefox ? ["firefox"] : raw ? raw.split(",") : [STORE_ID];
+  if (firefox) $("install").href = "https://addons.mozilla.org/firefox/search/?q=Magnetosphere";
+  // Firefox: mesaj sayfadan davet-koprusu.js'e postMessage ile gider; eklenti kurulu değilse yanıt gelmez.
+  const bridge = (msg) => new Promise((resolve) => {
+    const id = Math.random().toString(36).slice(2);
+    const done = (res) => { removeEventListener("message", onReply); clearTimeout(timer); resolve(res); };
+    const onReply = (event) => {
+      if (event.source === window && event.origin === location.origin && event.data?.magnetosphere === "yanit" && event.data.id === id) done(event.data.res);
+    };
+    const timer = setTimeout(() => done(null), msg.type === "ping" ? 1500 : 10000);
+    addEventListener("message", onReply);
+    postMessage({ magnetosphere: "istek", id, msg }, location.origin);
+  });
+  const send = (id, msg) => firefox ? bridge(msg) : new Promise((resolve) => {
     try {
       chrome.runtime.sendMessage(id, msg, (res) => resolve(chrome.runtime.lastError ? null : res));
     } catch {
@@ -241,7 +268,7 @@
   // Chrome bunu sayfa açılırken ayarlar; eklenti sayfa açıkken kurulursa genellikle yenileme gerekir.
   let found = null;
   async function detect() {
-    if (found || !(window.chrome && chrome.runtime && chrome.runtime.sendMessage)) return;
+    if (found || !(firefox || (window.chrome && chrome.runtime && chrome.runtime.sendMessage))) return;
     for (const id of ids) {
       if ((await send(id, { type: "ping" }))?.ok) {
         found = id;

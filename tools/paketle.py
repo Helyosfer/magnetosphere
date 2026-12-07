@@ -9,7 +9,7 @@ dosyaları, background.js'in yalnızca o betiklere hizmet eden bölümü pakete 
 
 Firefox service_worker'ı desteklemez: arka plan betikleri `background.scripts` listesinden sırayla yüklenir,
 bu yüzden background.js'in importScripts satırı Firefox paketinde çıkarılır. Sayfaların uzantıya mesaj atması
-(externally_connectable) Firefox'ta yoktur. Firefox'ta uzantının adresi (moz-extension://) her kurulumda
+(externally_connectable) Firefox'ta yoktur; yerine yalnızca davet sayfasında çalışan davet-koprusu.js eklenir. Firefox'ta uzantının adresi (moz-extension://) her kurulumda
 değiştiği için sunucunun CORS izin listesi onu tanıyamaz; sunucu adresi host_permissions'a yazılır.
 """
 import json
@@ -31,9 +31,16 @@ ISARET = "// [sayfa-betigi]"
 # Firefox'ta bu dosyalar background.scripts listesinden yüklenir.
 IMPORT = 'importScripts("i18n.js", "server-url.js");\n'
 
+# Davet sayfası köprüsü yalnızca Firefox paketine girer; Chrome'da sayfa externally_connectable ile konuşur.
+KOPRU = "davet-koprusu.js"
+if not FIREFOX:
+    SAYFA.add(KOPRU)
+
 if FIREFOX:
     manifest["background"] = {"scripts": ["i18n.js", "server-url.js", "background.js"]}
     manifest.pop("externally_connectable", None)
+    # Tek içerik betiği: yalnızca Magnetosphere'in davet sayfasında çalışır, Kick'e ya da başka siteye girmez.
+    manifest["content_scripts"] = [{"matches": ["https://magnetosphere.helyosfer.me/join*"], "js": [KOPRU], "run_at": "document_start"}]
     manifest["host_permissions"] = ["https://magnetosphere.helyosfer.me/*"]
     manifest["browser_specific_settings"] = {"gecko": {
         "id": "magnetosphere@helyosfer.me",
