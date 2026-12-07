@@ -70,6 +70,8 @@ Su nombre viene del escudo magnético que protege la Tierra del viento solar (la
 | **Permiso de streamer compartido** | Si un streamer del equipo quiere, abre su permiso de baneo en su propio canal para que el equipo lo use; esa decisión solo la toma él. |
 | **Protección contra baneos por error** | No se puede banear a los miembros con permiso de baneo en el equipo ni a los streamers del equipo. |
 | **Gestión de cuenta y equipo** | Salir del equipo, transferir la propiedad, eliminar el equipo y la cuenta; todo desde el panel. |
+| **Ban cruzado automático** | Un ban aplicado en Kick en uno de los canales del equipo puede aplicarse también en los demás canales del equipo. Se activa en la pestaña Equipo; viene desactivado. |
+| **Elección de tema** | Elige el tema Sobrio o Aurora en Ajustes. |
 | **9 idiomas** | Turco, inglés, alemán, español, francés, indonesio, portugués, ruso y árabe. El panel se abre en el idioma del navegador; si el idioma del navegador no es uno de estos, en inglés. Se puede cambiar en **Ajustes**, que se abre con el engranaje del encabezado; en árabe el panel se dispone de derecha a izquierda. Los mensajes de error del servidor y la página de invitación también llegan en el idioma elegido. |
 
 ## Primeros pasos

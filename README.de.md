@@ -70,6 +70,8 @@ Der Name stammt vom magnetischen Schutzschild (der Magnetosphäre), der die Erde
 | **Freigabe der Streamer-Rechte** | Ein Streamer im Team kann seine Bannrechte im eigenen Kanal für das Team freigeben; diese Entscheidung trifft nur er selbst. |
 | **Schutz vor Fehl-Banns** | Teammitglieder mit Bannrechten und Streamer im Team können nicht gebannt werden. |
 | **Konto- und Teamverwaltung** | Team verlassen, Besitz übertragen, Team und Konto löschen; alles im Panel. |
+| **Automatischer Cross-Ban** | Ein Bann, der auf Kick in einem Kanal des Teams ausgesprochen wird, kann auch in den anderen Kanälen des Teams gelten. Im Tab Team einschalten; standardmäßig aus. |
+| **Design-Auswahl** | Wähle in den Einstellungen das Design Schlicht oder Aurora. |
 | **9 Sprachen** | Türkisch, Englisch, Deutsch, Spanisch, Französisch, Indonesisch, Portugiesisch, Russisch und Arabisch. Das Panel öffnet sich in der Sprache des Browsers; ist sie keine davon, auf Englisch. Über das Zahnrad in der Kopfzeile lässt es sich unter **Einstellungen** ändern; auf Arabisch wird das Panel von rechts nach links dargestellt. Auch die Fehlermeldungen des Servers und die Einladungsseite erscheinen in der gewählten Sprache. |
 
 ## Erste Schritte

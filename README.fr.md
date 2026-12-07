@@ -70,6 +70,8 @@ Son nom vient du bouclier magnétique (la magnétosphère) qui protège la Terre
 | **Partage des droits du streamer** | Un streamer de l'équipe peut, s'il le souhaite, ouvrir à l'équipe son droit de bannir sur sa propre chaîne ; lui seul prend cette décision. |
 | **Protection contre les bans par erreur** | Les membres de l'équipe qui ont le droit de bannir et les streamers de l'équipe ne peuvent pas être bannis. |
 | **Gestion du compte et de l'équipe** | Quitter l'équipe, transférer la propriété, supprimer l'équipe et le compte ; tout se fait depuis le panneau. |
+| **Ban croisé automatique** | Un ban prononcé sur Kick dans l'une des chaînes de l'équipe peut aussi s'appliquer aux autres chaînes de l'équipe. À activer dans l'onglet Équipe ; désactivé par défaut. |
+| **Choix du thème** | Choisissez le thème Sobre ou Aurora dans les Paramètres. |
 | **9 langues** | Turc, anglais, allemand, espagnol, français, indonésien, portugais, russe et arabe. Le panneau s'ouvre dans la langue du navigateur ; si la langue du navigateur n'en fait pas partie, il s'ouvre en anglais. Tu peux la changer dans **Paramètres**, qui s'ouvre avec la roue dentée de l'en-tête ; en arabe, le panneau s'affiche de droite à gauche. Les messages d'erreur du serveur et la page d'invitation sont aussi dans la langue choisie. |
 
 ## Pour commencer
