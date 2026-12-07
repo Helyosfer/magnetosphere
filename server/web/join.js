@@ -244,7 +244,7 @@
   // Sunucu, izin verilen eklenti kimliklerini sayfaya yazar; tanımlı değilse mağazadaki kimlik denenir.
   const raw = document.querySelector("main").dataset.ids || "";
   const ids = firefox ? ["firefox"] : raw ? raw.split(",") : [STORE_ID];
-  if (firefox) $("install").href = "https://addons.mozilla.org/firefox/search/?q=Magnetosphere";
+  if (firefox) $("install").href = "https://addons.mozilla.org/firefox/addon/magnetosphere/";
   // Firefox: mesaj sayfadan davet-koprusu.js'e postMessage ile gider; eklenti kurulu değilse yanıt gelmez.
   const bridge = (msg) => new Promise((resolve) => {
     const id = Math.random().toString(36).slice(2);
