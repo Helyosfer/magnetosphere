@@ -87,8 +87,10 @@ CFG = {
 
 VERSION = "0.16.0"
 SCOPES = "user:read channel:read moderation:ban"
-# Chrome'un getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
-REDIRECT_RE = re.compile(r"https://([a-p]{32})\.chromiumapp\.org/[A-Za-z0-9._~/-]*")
+# Tarayıcının identity.getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
+# Chrome: extension kimliği alt alan adıdır. Firefox: alt alan adı, eklenti kimliğinin (gecko id) SHA-1 özetidir;
+# ALLOWED_EXTENSION_IDS'e bu özet yazılır.
+REDIRECT_RE = re.compile(r"https://(?:([a-p]{32})\.chromiumapp\.org|([0-9a-f]{40})\.extensions\.allizom\.org)/[A-Za-z0-9._~/-]*")
 MAX_IMPORT = 6000
 MAX_BODY_BYTES = 1_000_000
 MAX_QUEUE_PER_TEAM = 20_000   # bir ekibin sırada bekleyebilecek en fazla kaydı
@@ -1039,7 +1041,7 @@ def ban_for(req, team, ban_id):
 def auth_login(req):
     redirect = req.query.get("redirect", "")
     match = REDIRECT_RE.fullmatch(redirect)
-    if not match or (CFG["extension_ids"] and match.group(1) not in CFG["extension_ids"]):
+    if not match or (CFG["extension_ids"] and (match.group(1) or match.group(2)) not in CFG["extension_ids"]):
         # Tarayıcılar dönüş adresini farklı alanlarda üretebiliyor; reddedilenin yalnızca alanı yazılır.
         print(f"Giriş reddedildi: redirect alanı {urllib.parse.urlsplit(redirect).hostname or '-'!r}")
         raise ApiError(400, "Geçersiz redirect adresi")

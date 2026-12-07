@@ -365,6 +365,14 @@ class CrossBanTest(unittest.TestCase):
         self.assertIsNone(call(self.base, "GET", "/me", ali, origin=other)[2]["Access-Control-Allow-Origin"])
         bad = "https://" + "b" * 32 + ".chromiumapp.org/"
         self.assertEqual(call(self.base, "GET", "/auth/login?redirect=" + urllib.parse.quote(bad))[0], 400)
+        # Firefox'ta dönüş adresinin alt alanı eklenti kimliğinin SHA-1 özetidir; izin listesine o yazılır.
+        firefox = "https://" + "c" * 40 + ".extensions.allizom.org/"
+        self.assertEqual(call(self.base, "GET", "/auth/login?redirect=" + urllib.parse.quote(firefox))[0], 400)
+        app.CFG["extension_ids"] = ["a" * 32, "c" * 40]
+        self.assertEqual(call(self.base, "GET", "/auth/login?redirect=" + urllib.parse.quote(firefox))[0], 302)
+        for bad in ("https://" + "c" * 40 + ".extensions.allizom.org.evil.example/", "https://" + "C" * 40 + ".extensions.allizom.org/",
+                    "https://" + "c" * 39 + ".extensions.allizom.org/"):
+            self.assertEqual(call(self.base, "GET", "/auth/login?redirect=" + urllib.parse.quote(bad))[0], 400, bad)
         app.CFG["extension_ids"] = []
 
         # Uzun süre kullanılmayan oturum geçersiz olur.
