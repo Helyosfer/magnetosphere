@@ -23,6 +23,8 @@ SHOTS = [
     ("sira", "ekran-3-sira.png", "screenshot-3-queue.png", 1280, 800),
     ("ekip", "ekran-4-ekip.png", "screenshot-4-team.png", 1280, 800),
     ("sagtik", "ekran-5-sagtik.png", "screenshot-5-right-click.png", 1280, 800),
+    ("capraz", "ekran-6-capraz-ban.png", "screenshot-6-cross-ban.png", 1280, 800),
+    ("tema", "ekran-7-tema.png", "screenshot-7-theme.png", 1280, 800),
     ("kucuk", "tanitim-kucuk-440x280.png", "promo-small-440x280.png", 440, 280),
     ("buyuk", "tanitim-buyuk-1400x560.png", "promo-marquee-1400x560.png", 1400, 560),
 ]

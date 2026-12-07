@@ -3,6 +3,8 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const SCENE = params.get("scene") || "ban";
+  // Tema panelden önce localStorage'dan okunur; her çekim kendi temasıyla başlar.
+  try { localStorage.setItem("theme", SCENE === "theme" ? "aurora" : "plain"); } catch {}
 
   // Örnek adlar ve sebepler görselin dilinde. Kick kullanıcı adları Latin harfli olduğu için Arapçada da öyle kalır.
   const NAMES = {
@@ -48,6 +50,8 @@
 
   const team = {
     id: 1, name: N.team, role: "owner", lend: true, invite_code: "MGN-7Q4K-2XPA", join_role: "mod",
+    autoban_mode: "on", autoban_helpers: 2, autoban_timeouts: false, autoban_bots: false, autoban_outsiders: false,
+    autoban_sources: null, autoban_lend: true,
     channels: [
       { slug: "helyosfer", broadcaster_id: 1, broadcaster_joined: true },
       { slug: N.ch2, broadcaster_id: 7 },
@@ -121,6 +125,16 @@
     },
     list() { document.querySelector('.tabs [data-tab="list"]').click(); },
     crew() { document.querySelector('.tabs [data-tab="crew"]').click(); },
+    autoban() {
+      document.querySelector('.tabs [data-tab="crew"]').click();
+      // Sekme çubuğu yapışkan; kart onun hemen altına gelsin ki başlığı ve seçimi görünsün.
+      setTimeout(() => {
+        const card = document.getElementById("autoban-card").getBoundingClientRect();
+        const bar = document.querySelector(".tabs-bar").getBoundingClientRect();
+        scrollBy(0, card.top - bar.bottom - 12);
+      }, 50);
+    },
+    theme() { document.querySelector('.tabs [data-tab="list"]').click(); document.getElementById("settings-toggle").click(); },
   };
 
   const wait = setInterval(() => {
