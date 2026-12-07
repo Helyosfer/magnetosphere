@@ -16,8 +16,8 @@ Gizlilik politikası kutusuna [`privacy-policy-en.txt`](privacy-policy-en.txt) y
 | License | GNU General Public License v3.0 only |
 | This add-on has a Privacy Policy | işaretli, metin `privacy-policy-en.txt` |
 
-Davet sayfası köprüsü (yalnızca magnetosphere.helyosfer.me/join üzerinde çalışan içerik betiği) Firefox paketine
-girdiğinde açıklamadaki "No unnecessary access" maddesi güncellenmeli.
+0.22.1'den beri Firefox paketinde davet sayfası köprüsü var (yalnızca magnetosphere.helyosfer.me/join üzerinde
+çalışan içerik betiği); açıklamadaki "No unnecessary access" maddesi buna göre yazıldı.
 
 ## Description
 
@@ -50,7 +50,7 @@ SECURITY AND PRIVACY
 • Official API: Bans are placed through Kick's official API, with your own moderator permissions. For a ban to apply on a channel where you're not a moderator, that channel's streamer must have shared their permission with the team.
 • The streamer decides: If you're a streamer, only you decide whether the team can ban with your permission. This sharing is off for everyone by default.
 • Your data is encrypted: Your Kick access tokens and team invite codes are stored encrypted on the server, and the connection between the extension and the server is always encrypted (HTTPS).
-• No unnecessary access: The extension doesn't inject code into the sites you visit and doesn't read your browsing history.
+• No unnecessary access: The extension doesn't run on the sites you visit and doesn't read your browsing history. Its only content script runs on Magnetosphere's own invite page (magnetosphere.helyosfer.me/join), just to pass the invite code to the extension.
 • Channel events: Ban events from channels added to a team are received through Kick's official system for automatic cross-ban. Chat messages are not collected; see the privacy policy for details.
 • Account deletion: You can delete your account and data from the panel at any time.
 • Open source: Magnetosphere is released under the GPL-3.0 license. Source code: https://github.com/Helyosfer/magnetosphere
@@ -71,4 +71,20 @@ What it does: the panel talks only to our server, https://magnetosphere.helyosfe
 Data sent to the server (declared as authenticationInfo and personallyIdentifyingInfo): the session token issued after Kick sign-in, the user's Kick username/ID, and the usernames, reasons and durations of bans the user submits. Privacy policy: https://magnetosphere.helyosfer.me/privacy
 
 Testing: signing in requires a Kick account (free at kick.com). After signing in, click "Start on my own"; your own channel is added. You can then ban/unban a test username on your own channel from the Ban tab.
+```
+
+## 0.22.1 sürüm notları (Release notes)
+
+```text
+Invite links now work in Firefox: open a team invite link, click "Join team" and confirm in the extension.
+```
+
+## 0.22.1 inceleyici notu (Notes to Reviewer)
+
+```text
+Changes since 0.22.0: Firefox does not support externally_connectable, so the team invite page could not reach the extension. 0.22.1 adds one content script, davet-koprusu.js, that runs only on https://magnetosphere.helyosfer.me/join* (our own invite page). It listens for window.postMessage messages from that same origin, accepts only {type: "ping"} and {type: "invite", code} (code: letters, digits, _ and -, max 64 characters), forwards them to the background script and posts the reply back. It reads nothing else from the page. The background script checks again that the message comes from a tab of this extension on that origin before saving the invite; joining still needs the user's confirmation in the panel.
+
+Build instructions: requires only Python 3.10+ (standard library, no dependencies). Unzip the source archive, then from its root run:
+python3 tools/paketle.py --firefox
+The package is written to dist/magnetosphere-0.22.1-firefox.zip. The script copies the files in extension/ unchanged, writes the Firefox manifest, leaves out the development-only Kick page scripts and removes the importScripts line from background.js. No minifier, bundler or template engine is used.
 ```
