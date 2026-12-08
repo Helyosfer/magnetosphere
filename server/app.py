@@ -925,6 +925,7 @@ def ban_json(db, ban):
         "created_by_id": ban["created_by"],
         "created_at": ban["created_at"],
         "revoked_at": ban["revoked_at"],
+        "stalled": ban_stalled(db, ban),
         "external": bool(ban["external"]),
         "auto_source": ban["auto_source"],
         "results": [{
@@ -1649,21 +1650,46 @@ def active_sql(table="bans"):
     return ACTIVE_SQL.format(t=table)
 
 
+# Kaldırılması yarım kalmış ban: kayıt kaldırılmış ama ekipte hâlâ duran bir kanalda kaldırma geçici bir
+# sebeple olmamış (Kick istek sınırı, Kick'e ulaşılamaması ya da Kick tarafında hata). Kişi orada hâlâ banlı
+# olduğu ve yeniden denemek işe yarayacağı için kayıt Liste'de kalır. Yetki eksikliği gibi kalıcı bir ret
+# yeniden denemeyle düzelmez; o kayıt Geçmiş'e düşer. Aynı kişiye sonradan yeni ban atıldıysa eski
+# kaldırma geçersizdir; kayıt yine Geçmiş'e düşer.
+STALLED_SQL = (
+    "({t}.revoked_at IS NOT NULL AND EXISTS (SELECT 1 FROM ban_results r JOIN channels c "
+    "ON c.team_id = {t}.team_id AND c.broadcaster_id = r.broadcaster_id "
+    "WHERE r.ban_id = {t}.id AND r.status = 'unban_failed' "
+    "AND (r.detail LIKE '429:%' OR r.detail LIKE '0:%' OR r.detail LIKE '5__:%')) "
+    "AND NOT EXISTS (SELECT 1 FROM bans n "
+    "WHERE n.team_id = {t}.team_id AND n.target_id = {t}.target_id AND n.id > {t}.id))"
+)
+
+
+def stalled_sql(table="bans"):
+    return STALLED_SQL.format(t=table)
+
+
+def ban_stalled(db, ban):
+    return bool(ban["revoked_at"]) and db.execute(
+        f"SELECT 1 FROM bans WHERE id = ? AND {stalled_sql()}", (ban["id"],)).fetchone() is not None
+
+
 def ban_list(req, team_id):
     """En yeni 200 kaydı döndürür; ?q= ad ya da sebepte arar.
 
-    ?view=history kaldırılmış banları ve süresi dolmuş uzaklaştırmaları, varsayılan görünüm kalıcı banları ve
-    süren uzaklaştırmaları döndürür. 0.7.1 ve öncesindeki panelin ?revoked=1 isteği hepsini döndürür.
+    ?view=history kaldırılmış banları ve süresi dolmuş uzaklaştırmaları, varsayılan görünüm kalıcı banları,
+    süren uzaklaştırmaları ve kaldırılması yarım kalmış banları döndürür. 0.7.1 ve öncesindeki panelin
+    ?revoked=1 isteği hepsini döndürür.
     """
     team = team_for(req, team_id)
     now = int(time.time())
     where, args = "team_id = ?", [team["id"]]
     view = req.query.get("view", "active")
     if view == "history":
-        where += f" AND NOT {active_sql()}"
+        where += f" AND NOT {active_sql()} AND NOT {stalled_sql()}"
         args.append(now)
     elif req.query.get("revoked") != "1":
-        where += f" AND {active_sql()}"
+        where += f" AND ({active_sql()} OR {stalled_sql()})"
         args.append(now)
     query = req.query.get("q", "").strip().lower()
     if query:
@@ -1674,7 +1700,8 @@ def ban_list(req, team_id):
         "bans": [ban_json(req.db, b) for b in bans],
         "matched": req.db.execute(f"SELECT COUNT(*) FROM bans WHERE {where}", args).fetchone()[0],
         "active_total": req.db.execute(
-            f"SELECT COUNT(*) FROM bans WHERE team_id = ? AND {active_sql()}", (team["id"], now)).fetchone()[0],
+            f"SELECT COUNT(*) FROM bans WHERE team_id = ? AND ({active_sql()} OR {stalled_sql()})",
+            (team["id"], now)).fetchone()[0],
         # Panel, yeni atılmış ve Kick'e gitmekte olan banları ayırt ederken saat farkını buna göre düzeltir.
         "now": now,
     }
@@ -1683,12 +1710,11 @@ def ban_list(req, team_id):
 def history_clear(req, team_id):
     """Geçmişi siler: kaldırılmış banlar ve süresi dolmuş uzaklaştırmalar. Kick'teki banlara dokunmaz.
 
-    Bir kanalda kaldırılamamış (unban_failed) kayıt kalır: kişi o kanalda hâlâ banlı olabilir ve
-    kaldırmayı yeniden denemek için kayda ihtiyaç var.
+    Yalnızca ekip sahibi silebilir; geçmiş ekibin ortak kaydıdır. Kaldırılması geçici bir sebeple yarım kalmış
+    ban Geçmiş'te değil Liste'dedir ve silinmez: kaldırma yeniden denenebilmeli.
     """
-    team = team_for(req, team_id, need="admin")
-    where = (f"team_id = ? AND NOT {active_sql()} AND NOT EXISTS (SELECT 1 FROM ban_results r "
-             "WHERE r.ban_id = bans.id AND r.status = 'unban_failed')")
+    team = team_for(req, team_id, need="owner")
+    where = f"team_id = ? AND NOT {active_sql()} AND NOT {stalled_sql()}"
     args = (team["id"], int(time.time()))
     with transaction(req.db):
         ids = [r["id"] for r in req.db.execute(f"SELECT id FROM bans WHERE {where}", args)]
@@ -1698,8 +1724,7 @@ def history_clear(req, team_id):
             req.db.execute(f"DELETE FROM ban_results WHERE ban_id IN ({marks})", chunk)
             req.db.execute(f"DELETE FROM bans WHERE id IN ({marks})", chunk)
         bump(req.db, "silinen_ban", len(ids))
-        kept = req.db.execute(f"SELECT COUNT(*) FROM bans WHERE team_id = ? AND NOT {active_sql()}",
-                              args).fetchone()[0]
+        kept = req.db.execute(f"SELECT COUNT(*) FROM bans WHERE {where}", args).fetchone()[0]
     return {"deleted": len(ids), "kept": kept}
 
 
@@ -1862,9 +1887,21 @@ def ban_edit(req, team_id, ban_id):
 
 
 def ban_retry(req, team_id, ban_id):
-    """Başarısız olan ve bandan sonra eklenen kanallara yeniden uygular."""
+    """Başarısız olan ve bandan sonra eklenen kanallara yeniden uygular.
+
+    Kaldırılması yarım kalmış banda ise kaldırmayı, Kick'in reddettiği kanallarda yeniden dener; bunu banı
+    kaldırabilecek kişi (banı atan ya da sahip ve yöneticiler) yapabilir.
+    """
     team = team_for(req, team_id, need="mod")
     ban = ban_for(req, team, ban_id)
+    if ban_stalled(req.db, ban):
+        if ban["created_by"] != req.user["id"] and ROLES[req.role] < ROLES["admin"]:
+            raise ApiError(403, "Yalnızca kendi attığın banı kaldırabilirsin; diğerleri için yönetici gerekir")
+        failed = {r["broadcaster_id"] for r in req.db.execute(
+            "SELECT broadcaster_id FROM ban_results WHERE ban_id = ? AND status = 'unban_failed'", (ban["id"],))}
+        with kick_slot(req.user["id"]):
+            apply_ban(req.db, ban, req.user, unban=True, only=failed)
+        return ban_json(req.db, ban)
     # Süresi dolmuş uzaklaştırma da geçmiştedir; yeniden denemek onu tam süresiyle baştan başlatırdı.
     if ban["revoked_at"] or not req.db.execute(
             f"SELECT 1 FROM bans WHERE id = ? AND {active_sql()}", (ban["id"], int(time.time()))).fetchone():

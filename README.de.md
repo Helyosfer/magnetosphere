@@ -62,7 +62,7 @@ Der Name stammt vom magnetischen Schutzschild (der Magnetosphäre), der die Erde
 | **Massen-Bann, Import und Export** | Namen einfügen oder eine `.txt`-, `.csv`- oder `.json`-Datei laden (bis zu 6.000 Namen auf einmal). Bei CSV-Dateien wird nur die erste Spalte gelesen, die Kopfzeile wird übersprungen. **Liste > Exportieren** lädt alle dauerhaften Banns des Teams als `.txt`-Datei mit einem Nutzernamen pro Zeile herunter; die Datei lässt sich unverändert in ein anderes Team laden. |
 | **Warteschlange im Hintergrund** | Lange Listen werden auf dem Server in eine Warteschlange gestellt; die Banns werden weiter gesetzt, auch wenn Panel oder Browser geschlossen werden. Fortschritt, nicht gefundene Namen und Abbruch verwaltest du im Panel. |
 | **Einhaltung der Kick-Ratenlimits** | Die Anfragerate passt sich automatisch an. Bremst Kick die Anfragen aus, geht kein Name verloren; er kommt zurück in die Warteschlange. |
-| **Gemeinsame Liste und Verlauf** | Wer jeden Bann wann und warum gesetzt hat und in welchen Kanälen er gilt; Suche nach Nutzername oder Grund. **Liste** zeigt dauerhafte Banns und laufende Timeouts, **Verlauf** aufgehobene Banns und abgelaufene Timeouts; Besitzer und Admins können den Verlauf nach Bestätigung löschen. |
+| **Gemeinsame Liste und Verlauf** | Wer jeden Bann wann und warum gesetzt hat und in welchen Kanälen er gilt; Suche nach Nutzername oder Grund. **Liste** zeigt dauerhafte Banns und laufende Timeouts, **Verlauf** aufgehobene Banns und abgelaufene Timeouts; nur der Teambesitzer kann den Verlauf nach Bestätigung löschen. |
 | **Erneut versuchen und rückgängig machen** | Wiederholt einen Bann in den Kanälen, in denen er nicht angewendet werden konnte; hebt einen Bann mit einem Klick in allen Kanälen auf. |
 | **Entbannen per Name** | Gib bei **Bannen > Entbannen** den Nutzernamen ein; der Bann wird in allen Kanälen des Teams aufgehoben. Auch Banns, die nicht in der Liste stehen (manuell auf Kick oder vor Magnetosphere gesetzt), werden aufgehoben, und das Aufheben wird in der Liste festgehalten. Listen mit mehr als 10 Namen (auch aus Dateien ladbar) werden wie Massen-Banns in die Warteschlange gestellt. |
 | **Rechtsklick-Shortcut** | Öffne auf kick.com im Chat die Karte eines Nutzers, klicke den Namen auf der Karte rechts an und wähle „In allen Teamkanälen bannen“. Das Panel öffnet sich mit diesem Namen. |
@@ -119,7 +119,7 @@ Firefox kennt diese Funktion nicht; dort übergibt ein kleines Skript, das nur a
 | Nicht gelistete (manuell auf Kick gesetzte) Banns per Name aufheben | | ✓ | ✓ | ✓ |
 | Banns anderer aufheben | | | ✓ | ✓ |
 | Kanäle hinzufügen und entfernen | | | ✓ | ✓ |
-| Verlauf löschen | | | ✓ | ✓ |
+| Verlauf löschen | | | | ✓ |
 | Einladungscode ansehen und erneuern | | | ✓ | ✓ |
 | Mitglieder mit niedrigerer Rolle entfernen | | | ✓ | ✓ |
 | Rollen vergeben, Startrolle der Beitretenden festlegen | | | | ✓ |
@@ -131,9 +131,11 @@ Alle außer dem Besitzer können das Team jederzeit verlassen.
 Gibt es für einen Nutzer, dessen Name du bei **Entbannen** eingibst, einen aktiven Bann eines anderen Mitglieds in der
 Liste, gilt die Listenregel: Diesen Bann können nur Besitzer und Admins aufheben.
 
-**Verlauf löschen** entfernt aufgehobene Banns und abgelaufene Timeouts dauerhaft für alle im Team; die Banns auf
-Kick bleiben unberührt. Ein Banneintrag, der in einem Kanal nicht aufgehoben werden konnte, wird nicht gelöscht,
-weil die Person in diesem Kanal womöglich noch gebannt ist und der Eintrag gebraucht wird, um das Aufheben erneut zu versuchen.
+**Verlauf löschen** kann nur der Teambesitzer verwenden. Es entfernt aufgehobene Banns und abgelaufene
+Timeouts dauerhaft für alle im Team; die Banns auf Kick bleiben unberührt. Ein Bann, dessen Aufhebung in einem
+Kanal aus einem vorübergehenden Grund wie Kicks Anfragelimit hängen geblieben ist, landet nicht im Verlauf:
+Die Person ist in diesem Kanal noch gebannt, deshalb bleibt er mit der Markierung **Entbannen unvollständig**
+in der Liste. Sobald **Entbannen erneut versuchen** das Aufheben abschließt, wandert er in den Verlauf.
 
 ### Freigabe der Streamer-Rechte
 

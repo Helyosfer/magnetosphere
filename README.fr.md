@@ -62,7 +62,7 @@ Son nom vient du bouclier magnétique (la magnétosphère) qui protège la Terre
 | **Bans en masse, import et export** | Colle des pseudos ou charge un fichier `.txt`, `.csv` ou `.json` (jusqu'à 6 000 pseudos d'un coup). Dans les fichiers CSV, seule la première colonne est lue et la ligne d'en-tête est ignorée. **Liste > Exporter** télécharge tous les bans permanents de l'équipe dans un fichier `.txt` avec un pseudo par ligne ; ce fichier peut être chargé tel quel dans une autre équipe. |
 | **File d'attente en arrière-plan** | Les longues listes sont mises en file sur le serveur ; les bans continuent d'être posés même si tu fermes le panneau ou le navigateur. La progression, les pseudos introuvables et l'annulation se gèrent depuis le panneau. |
 | **Respect des limites de Kick** | Le débit des requêtes s'ajuste tout seul. Si Kick ralentit les requêtes, aucun pseudo n'est perdu : il retourne dans la file. |
-| **Liste partagée et historique** | Qui a posé chaque ban, quand et pourquoi, et sur quelles chaînes il est appliqué ; recherche par pseudo ou par motif. **Liste** montre les bans permanents et les exclusions en cours, **Historique** montre les bans levés et les exclusions terminées ; le propriétaire et les admins peuvent supprimer l'historique après confirmation. |
+| **Liste partagée et historique** | Qui a posé chaque ban, quand et pourquoi, et sur quelles chaînes il est appliqué ; recherche par pseudo ou par motif. **Liste** montre les bans permanents et les exclusions en cours, **Historique** montre les bans levés et les exclusions terminées ; seul le propriétaire de l'équipe peut supprimer l'historique, après confirmation. |
 | **Réessayer et annuler** | Réessaie le ban sur les chaînes où il n'a pas pu être appliqué ; lève un ban sur toutes les chaînes en un clic. |
 | **Lever un ban par pseudo** | Avec **Bannir > Débannir**, écris le pseudo ; le ban est levé sur toutes les chaînes de l'équipe. Les bans posés à la main sur Kick ou avant Magnetosphere, absents de la liste, sont aussi levés et l'opération est enregistrée dans la liste. Les listes de plus de 10 pseudos (également chargeables depuis un fichier) sont mises en file comme les bans en masse. |
 | **Raccourci clic droit** | Sur kick.com, ouvre la carte d'un utilisateur dans le chat, fais un clic droit sur son pseudo et choisis « Bannir sur toutes les chaînes de l'équipe ». Le panneau s'ouvre avec ce pseudo. |
@@ -118,7 +118,7 @@ Firefox n'a pas cette fonctionnalité ; un petit script qui ne s'exécute que su
 | Lever par pseudo un ban absent de la liste (posé à la main sur Kick) | | ✓ | ✓ | ✓ |
 | Lever un ban posé par quelqu'un d'autre | | | ✓ | ✓ |
 | Ajouter et retirer des chaînes | | | ✓ | ✓ |
-| Supprimer l'historique | | | ✓ | ✓ |
+| Supprimer l'historique | | | | ✓ |
 | Voir et renouveler le code d'invitation | | | ✓ | ✓ |
 | Retirer un membre de rang inférieur | | | ✓ | ✓ |
 | Attribuer des rôles, définir le rôle initial des nouveaux arrivants | | | | ✓ |
@@ -130,9 +130,12 @@ Tout le monde sauf le propriétaire peut quitter l'équipe à tout moment.
 Si, avec **Débannir**, le pseudo saisi a dans la liste un ban actif posé par un autre membre, la règle de la liste
 s'applique : seuls le propriétaire et les admins peuvent lever ce ban.
 
-**Supprimer l'historique** supprime définitivement, pour tous les membres de l'équipe, les bans levés et les exclusions terminées ;
-il ne touche pas aux bans sur Kick. Une entrée de ban qui n'a pas pu être levée sur une chaîne n'est pas supprimée, car la personne peut
-encore y être bannie et l'entrée est nécessaire pour réessayer la levée.
+**Supprimer l'historique** est réservé au propriétaire de l'équipe. Il supprime définitivement, pour tous les
+membres de l'équipe, les bans levés et les exclusions terminées ; il ne touche pas aux bans sur Kick. Un ban
+dont la levée est restée incomplète sur une chaîne pour une raison passagère, comme la limite de requêtes de
+Kick, ne passe pas dans l'Historique : la personne y est encore bannie, il reste donc dans la Liste avec
+l'étiquette **Débannissement incomplet**. Une fois la levée terminée avec **Réessayer le débannissement**, il
+passe dans l'Historique.
 
 ### Partage des droits du streamer
 

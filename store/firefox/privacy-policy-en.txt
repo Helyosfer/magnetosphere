@@ -1,6 +1,6 @@
 Magnetosphere Privacy Policy and Privacy Notice
 
-Last updated: 3 December 2026
+Last updated: 8 December 2026
 
 General Information and Scope
 
@@ -142,7 +142,7 @@ Actions performed by the user that appear in other teams' moderation histories o
 
 8.2. Deletion of Team Records
 
-Team owners may delete their teams. Team owners and administrators may clear past moderation records using the "Delete history" function. Team members may leave a team at any time.
+Team owners may delete their teams. Team owners may clear past moderation records using the "Delete history" function. Team members may leave a team at any time.
 
 8.3. Data Subject Rights and Requests
 

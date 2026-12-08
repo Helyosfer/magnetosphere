@@ -3,6 +3,39 @@
 // Yeni sürümde buraya bir kayıt eklenir; kullanıcı açana kadar zilde nokta yanar.
 const RELEASE_NOTES = [
   {
+    version: "0.22.2",
+    date: "2026-12-08",
+    items: {
+      tr: [
+        ["Yarım kalan ban kaldırmaları", "Kick'in istek sınırı yüzünden bir kanalda kaldırılamayan ban artık Geçmiş'e düşmez; Liste'de kalır ve tek tıkla yeniden denenir. Geçmişi yalnızca ekip sahibi silebilir."],
+      ],
+      en: [
+        ["Stalled unbans", "A ban that couldn't be lifted on a channel because of Kick's rate limit no longer drops into History; it stays on the List and can be retried with one click. Only the team owner can delete the history."],
+      ],
+      de: [
+        ["Hängengebliebene Entbannungen", "Ein Bann, der wegen Kicks Anfragelimit in einem Kanal nicht aufgehoben werden konnte, landet nicht mehr im Verlauf; er bleibt in der Liste und lässt sich mit einem Klick erneut versuchen. Den Verlauf kann nur der Teambesitzer löschen."],
+      ],
+      es: [
+        ["Desbaneos a medias", "Un baneo que no se pudo quitar en un canal por el límite de solicitudes de Kick ya no pasa al Historial; queda en la Lista y se puede reintentar con un clic. Solo el dueño del equipo puede borrar el historial."],
+      ],
+      fr: [
+        ["Débannissements incomplets", "Un ban qui n'a pas pu être levé sur une chaîne à cause de la limite de requêtes de Kick ne passe plus dans l'Historique ; il reste dans la Liste et peut être réessayé en un clic. Seul le propriétaire de l'équipe peut supprimer l'historique."],
+      ],
+      id: [
+        ["Pencabutan ban yang tertunda", "Ban yang gagal dicabut di sebuah channel karena batas permintaan Kick tidak lagi pindah ke Riwayat; ban tetap di Daftar dan bisa dicoba lagi dengan sekali klik. Hanya pemilik tim yang bisa menghapus riwayat."],
+      ],
+      pt: [
+        ["Desbanimentos pela metade", "Um ban que não pôde ser removido em um canal por causa do limite de requisições da Kick não vai mais para o Histórico; ele fica na Lista e pode ser tentado de novo com um clique. Só o dono da equipe pode apagar o histórico."],
+      ],
+      ru: [
+        ["Незавершённые разбаны", "Бан, который не удалось снять на канале из-за лимита запросов Kick, больше не уходит в историю: он остаётся в списке, и снятие можно повторить одним нажатием. Удалять историю может только владелец команды."],
+      ],
+      ar: [
+        ["رفع حظر لم يكتمل", "الحظر الذي تعذّر رفعه في إحدى القنوات بسبب حدّ الطلبات في Kick لم يعد ينتقل إلى السجل؛ بل يبقى في القائمة ويمكن إعادة محاولة رفعه بنقرة واحدة. ولا يحذف السجل إلا مالك الفريق."],
+      ],
+    },
+  },
+  {
     version: "0.22.0",
     date: "2026-12-03",
     items: {

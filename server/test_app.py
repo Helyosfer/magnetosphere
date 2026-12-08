@@ -38,10 +38,11 @@ USERS = {1: "yayinci-a", 2: "yayinci-b", 3: "yayinci-c", 10: "mod-ali", 11: "mod
          63: "sahip-o", 64: "yeni-o", 65: "sahip-q", 66: "mod-q", 67: "sahip-t", 68: "sahip-r", 69: "sahip-v", 70: "sahip-w", 71: "sahip-x",
          72: "sahip-y", 73: "mod-y", 74: "sahip-s", 75: "sahip-e", 76: "sahip-kapali", 77: "sahip-kilit", 78: "sahip-sayac", 79: "uye-sayac", 80: "sahip-oto", 81: "kanal-bir", 82: "kanal-iki", 83: "kanal-uc", 84: "mod-oto", 85: "izleyici-oto", 86: "hedef-oto-1", 87: "hedef-oto-2", 88: "hedef-oto-3", 89: "hedef-oto-4",
          90: "sahip-z", 91: "mod-z1", 92: "mod-z2", 93: "izleyici-z", 94: "cikan-z", 95: "silinen-z",
-         96: "hedef-z", 100: "sahip-yaris", 101: "uye-yaris", 102: "yeni-yaris"}
+         96: "hedef-z", 100: "sahip-yaris", 101: "uye-yaris", 102: "yeni-yaris",
+         103: "sahip-yarim", 104: "yonetici-yarim", 105: "mod-yarim"}
 # mod-ali yalnızca yayinci-a'da, mod-m yalnızca yayinci-c'de moderatör
 MODS = {1: {10}, 2: set(), 3: {22}, 20: set(), 30: {31}, 40: set(), 41: {40}, 42: set(), 90: {91, 92},
-        80: set(), 81: {80, 84}, 82: {80}, 83: {80}}
+        80: set(), 81: {80, 84}, 82: {80}, 83: {80}, 103: {104}}
 BANNED = set()               # (broadcaster_id, user_id)
 LOOKUPS = []                 # her kullanıcı sorgusunda istenen slug listesi
 REVOKED = set()              # hesap silinince geri alınan tokenlar
@@ -787,7 +788,7 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(call(self.base, "GET", f"/teams/{tid}/users/trol-iki/bans", sahip)[0], 404)
 
     def test_history_clear(self):
-        """Geçmişi yalnızca sahip ve yöneticiler siler; aktif banlar ve kaldırılamamış kayıtlar kalır."""
+        """Geçmişi yalnızca ekip sahibi siler; aktif banlar ve kaldırılması yarım kalmış kayıtlar kalır."""
         sahip, yonetici, mod = (self.login(i) for i in (20, 21, 22))
         _, team, _ = call(self.base, "POST", "/teams", sahip, {"name": "Geçmişi sil"})
         tid = team["id"]
@@ -803,36 +804,90 @@ class CrossBanTest(unittest.TestCase):
         revoked = ban("trol-iki")
         call(self.base, "DELETE", f"/teams/{tid}/bans/{revoked['id']}", sahip)
         expired = ban("eski-trol", duration=10)
-        stuck = ban("yeni-n")
-        call(self.base, "DELETE", f"/teams/{tid}/bans/{stuck['id']}", sahip)
+        denied = ban("yeni-n")
+        call(self.base, "DELETE", f"/teams/{tid}/bans/{denied['id']}", sahip)
         db = sqlite3.connect(app.CFG["db"])
         db.execute("UPDATE ban_results SET updated_at = updated_at - 601 WHERE ban_id = ?", (expired["id"],))
-        # Bir kanalda kaldırılamamış ban: kişi orada hâlâ banlı olabilir.
-        db.execute("UPDATE ban_results SET status = 'unban_failed' WHERE ban_id = ?", (stuck["id"],))
+        # Yetki yüzünden kaldırılamamış kanal: yeniden denemek düzeltmez, kayıt Geçmiş'te kalır ve silinebilir.
+        db.execute("UPDATE ban_results SET status = 'unban_failed', detail = '403: yetki yok' WHERE ban_id = ?",
+                   (denied["id"],))
         db.commit()
         self.assertEqual(history(), ["eski-trol", "trol-iki", "yeni-n"])
 
-        status, res, _ = call(self.base, "DELETE", f"/teams/{tid}/bans/history", mod)
-        self.assertEqual(status, 403)
+        # Silmeyi moderatör de yönetici de yapamaz; yalnızca sahip.
+        for token in (mod, yonetici):
+            status, res, _ = call(self.base, "DELETE", f"/teams/{tid}/bans/history", token)
+            self.assertEqual(status, 403)
         self.assertEqual(history(), ["eski-trol", "trol-iki", "yeni-n"])
 
-        status, res, _ = call(self.base, "DELETE", f"/teams/{tid}/bans/history", yonetici)
-        self.assertEqual((status, res), (200, {"deleted": 2, "kept": 1}))
-        self.assertEqual(history(), ["yeni-n"])
+        status, res, _ = call(self.base, "DELETE", f"/teams/{tid}/bans/history", sahip)
+        self.assertEqual((status, res), (200, {"deleted": 3, "kept": 0}))
+        self.assertEqual(history(), [])
         listing = call(self.base, "GET", f"/teams/{tid}/bans", sahip)[1]
         self.assertAlmostEqual(listing["now"], time.time(), delta=5)
         self.assertEqual([b["id"] for b in listing["bans"]], [active["id"]])
         # Kick'teki banlara dokunulmaz; silinen kayıtların kanal sonuçları da gider.
         self.assertIn((20, 99), BANNED)
-        left = db.execute("SELECT COUNT(*) FROM ban_results WHERE ban_id IN (?, ?)",
-                          (revoked["id"], expired["id"])).fetchone()[0]
+        left = db.execute("SELECT COUNT(*) FROM ban_results WHERE ban_id IN (?, ?, ?)",
+                          (revoked["id"], expired["id"], denied["id"])).fetchone()[0]
         db.close()
         self.assertEqual(left, 0)
         self.assertEqual(call(self.base, "DELETE", f"/teams/{tid}/bans/history", sahip)[1],
-                         {"deleted": 0, "kept": 1})
+                         {"deleted": 0, "kept": 0})
         # Başka ekibin üyesi olmayan biri silemez.
         outsider = self.login(42)
         self.assertEqual(call(self.base, "DELETE", f"/teams/{tid}/bans/history", outsider)[0], 404)
+
+    def test_stalled_unban(self):
+        """Kick istek sınırına takılan kaldırma Liste'de kalır, yeniden denenir; tamamlanınca Geçmiş'e geçer."""
+        sahip, yonetici, mod = (self.login(i) for i in (103, 104, 105))
+        tid = call(self.base, "POST", "/teams", sahip, {"name": "Yarım kaldırma"})[1]["id"]
+        code = call(self.base, "GET", f"/teams/{tid}", sahip)[1]["invite_code"]
+        for token in (yonetici, mod):
+            call(self.base, "POST", "/teams/join", token, {"invite_code": code})
+        call(self.base, "POST", f"/teams/{tid}/members/104/role", sahip, {"role": "admin"})
+        view = lambda name="active": call(self.base, "GET", f"/teams/{tid}/bans?view={name}", sahip)[1]
+
+        ban = call(self.base, "POST", f"/teams/{tid}/bans", sahip, {"username": "trol"})[1]
+        self.assertIn((103, 99), BANNED)
+        try:
+            THROTTLE["unban"] = 2   # ilk deneme ve kısa bekleyişten sonraki ikinci deneme 429 alır
+            revoked = call(self.base, "DELETE", f"/teams/{tid}/bans/{ban['id']}", sahip)[1]
+        finally:
+            THROTTLE["unban"] = 0
+        self.assertIn((103, 99), BANNED)
+        self.assertTrue(revoked["revoked_at"] and revoked["stalled"])
+        self.assertEqual([r["status"] for r in revoked["results"]], ["unban_failed"])
+        # Kayıt Geçmiş'e düşmez, Liste'de görünür ve sayıya girer; Geçmiş'i silmek ona dokunmaz.
+        listing = view()
+        self.assertEqual(([b["id"] for b in listing["bans"]], listing["active_total"]), ([ban["id"]], 1))
+        self.assertEqual(view("history")["bans"], [])
+        self.assertEqual(call(self.base, "DELETE", f"/teams/{tid}/bans/history", sahip)[1], {"deleted": 0, "kept": 0})
+
+        # Yeniden denemeyi banı kaldırabilen kişi yapar: moderatör başkasının banında yapamaz, yönetici yapar.
+        retry = lambda token: call(self.base, "POST", f"/teams/{tid}/bans/{ban['id']}/retry", token)
+        self.assertEqual(retry(mod)[0], 403)
+        status, done, _ = retry(yonetici)
+        self.assertEqual((status, done["stalled"], [r["status"] for r in done["results"]]), (200, False, ["unbanned"]))
+        self.assertNotIn((103, 99), BANNED)
+        self.assertEqual(view()["bans"], [])
+        self.assertEqual([b["id"] for b in view("history")["bans"]], [ban["id"]])
+        # Tamamlanmış kayıt yeniden "ban" olarak denenmez.
+        self.assertEqual(retry(sahip)[0], 400)
+
+        # Aynı kişiye sonradan yeni ban atılırsa yarım kalan eski kaldırma geçersizleşir ve Geçmiş'e düşer.
+        old = call(self.base, "POST", f"/teams/{tid}/bans", sahip, {"username": "trol-iki"})[1]
+        try:
+            THROTTLE["unban"] = 2
+            call(self.base, "DELETE", f"/teams/{tid}/bans/{old['id']}", sahip)
+        finally:
+            THROTTLE["unban"] = 0
+        self.assertEqual([b["id"] for b in view()["bans"]], [old["id"]])
+        new = call(self.base, "POST", f"/teams/{tid}/bans", sahip, {"username": "trol-iki"})[1]
+        self.assertEqual([b["id"] for b in view()["bans"]], [new["id"]])
+        self.assertIn(old["id"], [b["id"] for b in view("history")["bans"]])
+        self.assertIn((103, 97), BANNED)
+        BANNED.difference_update({b for b in BANNED if b[0] == 103})
 
     def test_list_export(self):
         """Dışa aktarma yalnızca süren kalıcı banları verir; 200 kayıt sınırı yoktur, her üye alabilir."""

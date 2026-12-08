@@ -62,7 +62,7 @@ O nome vem do escudo magnético (a magnetosfera) que protege a Terra do vento so
 | **Ban em massa, importação e exportação** | Cole os nomes ou carregue um arquivo `.txt`, `.csv` ou `.json` (até 6.000 nomes de uma vez). Em arquivos CSV, só a primeira coluna é lida e a linha de cabeçalho é ignorada. **Lista > Exportar** baixa todos os bans permanentes da equipe como um arquivo `.txt` com um nome de usuário por linha; o arquivo pode ser carregado como está em outra equipe. |
 | **Fila em segundo plano** | Listas longas entram numa fila no servidor; os bans continuam sendo dados mesmo que você feche o painel ou o navegador. O progresso, os nomes não encontrados e o cancelamento são gerenciados pelo painel. |
 | **Respeito ao limite de requisições da Kick** | A taxa de requisições se ajusta sozinha. Se a Kick desacelerar as requisições, nenhum nome se perde: ele volta para a fila. |
-| **Lista compartilhada e histórico** | Quem deu cada ban, quando e por quê, e em quais canais o ban foi aplicado; busca por nome de usuário ou motivo. **Lista** mostra os bans permanentes e os timeouts em andamento; **Histórico** mostra os bans removidos e os timeouts expirados; o dono e os admins podem apagar o histórico mediante confirmação. |
+| **Lista compartilhada e histórico** | Quem deu cada ban, quando e por quê, e em quais canais o ban foi aplicado; busca por nome de usuário ou motivo. **Lista** mostra os bans permanentes e os timeouts em andamento; **Histórico** mostra os bans removidos e os timeouts expirados; só o dono da equipe pode apagar o histórico, mediante confirmação. |
 | **Repetir e desfazer** | Tenta o ban de novo nos canais em que ele não foi aplicado; remove o ban de todos os canais com um clique. |
 | **Desbanir pelo nome** | Em **Banir > Desbanir**, digite o nome de usuário; o ban é removido de todos os canais da equipe. Bans que não estão na lista, dados manualmente na Kick ou antes do Magnetosphere, também são removidos, e a remoção fica registrada na lista. Listas com mais de 10 nomes (também podem ser carregadas de um arquivo) entram na fila como um ban em massa. |
 | **Atalho no clique direito** | No kick.com, abra o cartão do usuário no chat, clique com o botão direito no nome dele e escolha "Banir em todos os canais da equipe". O painel abre com esse nome. |
@@ -119,7 +119,7 @@ O Firefox não tem esse recurso; nele, um pequeno script que roda só na página
 | Remover pelo nome um ban que não está na lista (dado manualmente na Kick) | | ✓ | ✓ | ✓ |
 | Remover o ban dado por outra pessoa | | | ✓ | ✓ |
 | Adicionar e remover canais | | | ✓ | ✓ |
-| Apagar o histórico | | | ✓ | ✓ |
+| Apagar o histórico | | | | ✓ |
 | Ver e renovar o código de convite | | | ✓ | ✓ |
 | Remover membros de cargo inferior ao seu | | | ✓ | ✓ |
 | Atribuir cargos, definir o cargo inicial de quem entra | | | | ✓ |
@@ -131,10 +131,11 @@ Todos, exceto o dono, podem sair da equipe a qualquer momento.
 Se o usuário cujo nome você digitar em **Desbanir** tiver na lista um ban ativo dado por outro membro, vale
 a regra da lista: só o dono e os admins podem remover esse ban.
 
-**Apagar histórico** apaga de forma permanente, para todos da equipe, os bans removidos e os timeouts
-expirados; não mexe nos bans da Kick. O registro de um ban que não pôde ser removido em algum canal não é
-apagado, porque a pessoa ainda pode estar banida nesse canal e o registro é necessário para tentar a
-remoção de novo.
+**Apagar histórico** só pode ser usado pelo dono da equipe. Apaga de forma permanente, para todos da equipe,
+os bans removidos e os timeouts expirados; não mexe nos bans da Kick. Um ban cuja remoção ficou pela metade em
+algum canal por um motivo passageiro, como o limite de requisições da Kick, não vai para o Histórico: a pessoa
+continua banida nesse canal, então ele fica na Lista com a etiqueta **Desbanimento incompleto**. Quando
+**Tentar desbanir de novo** conclui a remoção, ele vai para o Histórico.
 
 ### Compartilhamento da permissão de streamer
 

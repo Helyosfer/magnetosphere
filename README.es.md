@@ -62,7 +62,7 @@ Su nombre viene del escudo magnético que protege la Tierra del viento solar (la
 | **Baneo masivo, importar y exportar** | Pega los nombres o carga un archivo `.txt`, `.csv` o `.json` (hasta 6.000 nombres de una vez). En los CSV solo se lee la primera columna y se omite la fila de encabezado. **Lista > Exportar** descarga todos los baneos permanentes del equipo como un `.txt` con un nombre de usuario por línea; el archivo se puede cargar tal cual en otro equipo. |
 | **Cola en segundo plano** | Las listas largas se ponen en cola en el servidor; los baneos se siguen aplicando aunque cierres el panel o el navegador. El progreso, los nombres no encontrados y la cancelación se gestionan desde el panel. |
 | **Respeta el límite de solicitudes de Kick** | La velocidad de las solicitudes se ajusta sola. Si Kick las ralentiza, no se pierde ningún nombre: vuelve a la cola. |
-| **Lista compartida e historial** | Quién puso cada baneo, cuándo y por qué, y en qué canales se aplicó; búsqueda por nombre de usuario o por motivo. **Lista** muestra los baneos permanentes y las suspensiones vigentes; **Historial**, los baneos quitados y las suspensiones terminadas. El dueño y los admins pueden borrar el historial con confirmación. |
+| **Lista compartida e historial** | Quién puso cada baneo, cuándo y por qué, y en qué canales se aplicó; búsqueda por nombre de usuario o por motivo. **Lista** muestra los baneos permanentes y las suspensiones vigentes; **Historial**, los baneos quitados y las suspensiones terminadas. Solo el dueño del equipo puede borrar el historial, con confirmación. |
 | **Reintentar y deshacer** | Reintenta el baneo en los canales donde no se pudo aplicar; quita un baneo de todos los canales con un clic. |
 | **Quitar baneos por nombre** | En **Banear > Desbanear** escribe el nombre de usuario; el baneo se quita de todos los canales del equipo. También se quitan los baneos que no están en la lista (puestos a mano en Kick o antes de Magnetosphere), y la operación queda registrada en la lista. Las listas de más de 10 nombres (también se pueden cargar desde un archivo) se ponen en cola como un baneo masivo. |
 | **Atajo de clic derecho** | En kick.com, abre la tarjeta del usuario en el chat, haz clic derecho sobre el nombre y elige «Banear en todos los canales del equipo». El panel se abre con ese nombre. |
@@ -119,7 +119,7 @@ Firefox no tiene esta función, así que allí un pequeño script que solo se ej
 | Quitar por nombre un baneo que no está en la lista (puesto a mano en Kick) | | ✓ | ✓ | ✓ |
 | Quitar un baneo puesto por otra persona | | | ✓ | ✓ |
 | Agregar y quitar canales | | | ✓ | ✓ |
-| Borrar el historial | | | ✓ | ✓ |
+| Borrar el historial | | | | ✓ |
 | Ver y renovar el código de invitación | | | ✓ | ✓ |
 | Expulsar a un miembro de menor rango | | | ✓ | ✓ |
 | Asignar roles, rol inicial de quienes se unen | | | | ✓ |
@@ -131,10 +131,11 @@ Todos, salvo el dueño, pueden salir del equipo cuando quieran.
 Si el usuario cuyo nombre escribes en **Desbanear** tiene en la lista un baneo activo puesto por otro miembro,
 rige la regla de la lista: ese baneo solo lo pueden quitar el dueño y los admins.
 
-**Borrar historial** elimina de forma permanente, para todos los del equipo, los baneos quitados y las
-suspensiones terminadas; no toca los baneos en Kick. El registro de un baneo que no se pudo quitar en algún
-canal no se borra, porque la persona puede seguir baneada en ese canal y hace falta el registro para volver a
-intentar quitarlo.
+**Borrar historial** solo lo puede usar el dueño del equipo. Elimina de forma permanente, para todos los del
+equipo, los baneos quitados y las suspensiones terminadas; no toca los baneos en Kick. Un baneo cuyo desbaneo
+quedó a medias en algún canal por un motivo pasajero, como el límite de solicitudes de Kick, no pasa al
+Historial: la persona sigue baneada en ese canal, así que queda en la Lista con la etiqueta **Desbaneo
+incompleto**. Cuando **Reintentar desbaneo** completa el desbaneo, pasa al Historial.
 
 ### Permiso de streamer compartido
 

@@ -62,7 +62,7 @@ Namanya diambil dari perisai magnetik (magnetosfer) yang melindungi Bumi dari an
 | **Ban massal, impor dan ekspor** | Tempel nama atau muat file `.txt`, `.csv`, `.json` (hingga 6.000 nama sekali muat). Pada file CSV hanya kolom pertama yang dibaca dan baris header dilewati. **Daftar > Ekspor** mengunduh semua ban permanen tim sebagai file `.txt` dengan satu nama pengguna per baris; file itu bisa dimuat apa adanya ke tim lain. |
 | **Antrean latar belakang** | Daftar panjang diantrekan di server; ban tetap dikirim walau panel atau browser ditutup. Kemajuan, nama yang tidak ditemukan, dan pembatalan dikelola dari panel. |
 | **Mematuhi batas permintaan Kick** | Kecepatan permintaan menyesuaikan sendiri. Kalau Kick memperlambat permintaan, tidak ada nama yang hilang; namanya kembali ke antrean. |
-| **Daftar bersama dan riwayat** | Siapa yang mem-ban, kapan, dan kenapa, serta di channel mana ban diterapkan; bisa dicari berdasarkan nama pengguna atau alasan. **Daftar** menampilkan ban permanen dan timeout yang sedang berjalan, **Riwayat** menampilkan ban yang dicabut dan timeout yang sudah berakhir; pemilik dan admin bisa menghapus riwayat setelah konfirmasi. |
+| **Daftar bersama dan riwayat** | Siapa yang mem-ban, kapan, dan kenapa, serta di channel mana ban diterapkan; bisa dicari berdasarkan nama pengguna atau alasan. **Daftar** menampilkan ban permanen dan timeout yang sedang berjalan, **Riwayat** menampilkan ban yang dicabut dan timeout yang sudah berakhir; hanya pemilik tim yang bisa menghapus riwayat, setelah konfirmasi. |
 | **Coba lagi dan urungkan** | Mengulang ban di channel tempat ban tidak bisa diterapkan; mencabut ban dari semua channel dengan satu klik. |
 | **Cabut ban lewat nama** | Ketik nama pengguna lewat **Ban > Cabut ban**; ban dicabut dari semua channel tim. Ban yang dipasang manual di Kick atau sebelum Magnetosphere, dan tidak ada di daftar, juga dicabut, dan pencabutannya dicatat di daftar. Daftar lebih dari 10 nama (bisa juga dimuat dari file) diantrekan seperti ban massal. |
 | **Pintasan klik kanan** | Di kick.com, buka kartu pengguna di chat, klik kanan namanya, lalu pilih "Ban di semua channel tim". Panel terbuka dengan nama itu. |
@@ -119,7 +119,7 @@ Firefox tidak punya fitur ini, jadi di sana kode diserahkan ke ekstensi oleh skr
 | Mencabut lewat nama ban yang tidak ada di daftar (dipasang manual di Kick) | | ✓ | ✓ | ✓ |
 | Mencabut ban yang dipasang orang lain | | | ✓ | ✓ |
 | Menambah dan menghapus channel | | | ✓ | ✓ |
-| Menghapus riwayat | | | ✓ | ✓ |
+| Menghapus riwayat | | | | ✓ |
 | Melihat dan memperbarui kode undangan | | | ✓ | ✓ |
 | Mengeluarkan anggota yang perannya lebih rendah | | | ✓ | ✓ |
 | Memberi peran, peran awal anggota baru | | | | ✓ |
@@ -131,9 +131,11 @@ Semua orang selain pemilik bisa keluar dari tim kapan saja.
 Kalau pengguna yang namanya diketik di **Cabut ban** punya ban aktif di daftar yang dipasang anggota lain,
 aturan daftar berlaku: ban itu hanya bisa dicabut oleh pemilik dan admin.
 
-**Hapus riwayat** menghapus ban yang dicabut dan timeout yang sudah berakhir secara permanen untuk semua orang di tim;
-ban di Kick tidak disentuh. Catatan ban yang gagal dicabut di sebuah channel tidak dihapus, karena orang itu
-mungkin masih ter-ban di channel tersebut dan catatannya diperlukan untuk mencoba mencabut lagi.
+**Hapus riwayat** hanya bisa dipakai pemilik tim. Fitur ini menghapus ban yang dicabut dan timeout yang sudah
+berakhir secara permanen untuk semua orang di tim; ban di Kick tidak disentuh. Ban yang pencabutannya tertunda
+di sebuah channel karena sebab sementara, seperti batas permintaan Kick, tidak pindah ke Riwayat: orangnya
+masih ter-ban di channel itu, jadi ban tetap di Daftar dengan label **Pencabutan ban belum selesai**. Setelah
+pencabutan diselesaikan lewat **Coba cabut ban lagi**, ban pindah ke Riwayat.
 
 ### Berbagi izin streamer
 

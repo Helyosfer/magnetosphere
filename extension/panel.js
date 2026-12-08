@@ -229,6 +229,8 @@ function applying(ban) {
 }
 
 function banCard(ban) {
+  // Kaldırılması yarım kalan ban: kayıt kaldırıldı ama bir kanalda Kick reddetti, kişi orada hâlâ banlı olabilir.
+  const stalled = Boolean(ban.revoked_at && ban.stalled);
   // Kısmen kaldırılmış aktif banda, kaldırılan kanallar eksik sayılmaz: orada ban bilerek yok.
   const live = ban.revoked_at ? ban.results : ban.results.filter((r) => r.status !== "unbanned");
   const applied = live.filter((r) => r.status === "ok").length;
@@ -237,7 +239,8 @@ function banCard(ban) {
   // Banın atılmasından sonra eklenen kanalda ban hiç denenmemiştir ("uygulanmadı"). Bu bir hata değildir;
   // kartta açıkça yazılır ve düğme "Tekrar dene" yerine ne yapacağını söyler.
   const missing = inFlight || ban.revoked_at ? [] : ban.results.filter((r) => r.status === "pending").map((r) => r.slug);
-  const failed = ban.revoked_at ? [] : ban.results.filter((r) => r.status === "failed");
+  const failed = stalled ? ban.results.filter((r) => r.status === "unban_failed")
+    : ban.revoked_at ? [] : ban.results.filter((r) => r.status === "failed");
   const hasFailed = failed.length > 0;
   const chips = ban.results.map((r) => {
     const via = r.via === "broadcaster" && r.status === "ok" ? t("viaBroadcaster") : "";
@@ -248,7 +251,9 @@ function banCard(ban) {
       textContent: r.slug,
     });
   });
-  const tag = ban.revoked_at
+  const tag = stalled
+    ? el("span", { className: "tag timed", textContent: t("unbanStalled") })
+    : ban.revoked_at
     ? el("span", { className: "tag off", textContent: t("revoked") })
     : el("span", { className: `tag ${ban.duration ? "timed" : "perm"}`, textContent: formatDuration(ban.duration) });
   if (!ban.revoked_at && ban.duration) {
@@ -261,7 +266,7 @@ function banCard(ban) {
   // Moderatör yalnızca kendi attığı banı kaldırabilir; başkasınınkini sahip ve yöneticiler kaldırır.
   const mine = ban.created_by_id === undefined || ban.created_by_id === state.me.user.id;
   const editable = state.editSupported && !ban.revoked_at && !ban.external && isActive(ban) && can("mod");
-  const card = el("div", { className: `ban${ban.revoked_at ? " revoked" : complete || inFlight ? "" : " partial"}` },
+  const card = el("div", { className: `ban${stalled ? " partial" : ban.revoked_at ? " revoked" : complete || inFlight ? "" : " partial"}` },
     el("div", { className: "head" }, el("span", { className: "name", textContent: ban.target_name }), tag),
     reasonRow(ban, reason, editable && (mine || can("admin"))),
     el("div", { className: "meta" },
@@ -272,6 +277,14 @@ function banCard(ban) {
       timeEl(ban.created_at))
   );
   const foot = el("div", { className: "foot" }, el("div", { className: "chips" }, ...chips));
+  if (stalled && can("mod") && (mine || can("admin"))) {
+    const retry = el("button", { className: "ghost small retry", textContent: t("retryUnban") });
+    retry.onclick = () => run(retry, async () => {
+      await api("POST", `/teams/${state.teamId}/bans/${ban.id}/retry`);
+      await loadBans();
+    });
+    foot.append(el("div", { className: "actions" }, retry));
+  }
   if (!ban.revoked_at && can("mod")) {
     const actions = el("div", { className: "actions" });
     // Süreli banı kalıcıya çevirmek: her moderatör ban atabildiği için herkes yapabilir.
@@ -375,7 +388,8 @@ function alreadyNote(usernames, duration) {
 
 // Liste: kalıcı banlar ve süren uzaklaştırmalar. Geçmiş: kaldırılanlar ve süresi dolan uzaklaştırmalar.
 function isActive(ban) {
-  if (ban.revoked_at) return false;
+  // Kaldırılması yarım kalan ban (bir kanalda Kick reddetti) Liste'de kalır; sunucu "stalled" olarak işaretler.
+  if (ban.revoked_at) return Boolean(ban.stalled);
   return !ban.duration || banExpiry(ban) > Date.now() / 1000 + (state.list?.clockSkew || 0);
 }
 
@@ -388,10 +402,9 @@ function renderBans() {
   $("list-count").hidden = !activeTotal;
   fitTabs();
   $("ban-list").classList.toggle("history", history);
-  // Geçmişi ekibin herkesi için siler; yalnızca sahip ve yöneticiler, silinecek bir şey varken görür.
-  // Bir kanalda kaldırılamamış kayıt silinmez (sunucu da bırakır), silinebilir sayılmaz.
-  const deletable = bans.some((ban) => !(ban.results || []).some((r) => r.status === "unban_failed"));
-  $("history-clear").hidden = !(history && can("admin") && deletable);
+  // Geçmişi ekibin herkesi için siler; yalnızca ekip sahibi, silinecek bir şey varken görür.
+  // Kaldırılması yarım kalan banlar Geçmiş'te değil Liste'dedir; Geçmiş'teki her kayıt silinebilir.
+  $("history-clear").hidden = !(history && can("owner") && bans.length);
   // Dışa aktarma aramadan bağımsız olarak ekibin bütün kalıcı banlarını indirir; ekibin her üyesi kullanabilir.
   $("list-export").hidden = history || !activeTotal;
 

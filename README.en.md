@@ -62,7 +62,7 @@ The name comes from the magnetic shield (the magnetosphere) that protects the Ea
 | **Bulk ban, import and export** | Paste names or upload a `.txt`, `.csv` or `.json` file (up to 6,000 names at a time). In CSV files only the first column is read and the header row is skipped. **List > Export** downloads all of the team's permanent bans as a `.txt` file with one username per line; the file can be loaded into another team as it is. |
 | **Background queue** | Long lists are queued on the server; bans keep being issued even if you close the panel or the browser. Progress, names that were not found and cancellation are managed from the panel. |
 | **Respects Kick's rate limit** | The request rate adjusts itself. If Kick slows requests down, no name is lost; it goes back into the queue. |
-| **Shared list and history** | Who issued each ban, when and why, and on which channels the ban was applied; search by username or reason. **List** shows permanent bans and timeouts still in effect, **History** shows removed bans and expired timeouts; owners and admins can delete the history after confirming. |
+| **Shared list and history** | Who issued each ban, when and why, and on which channels the ban was applied; search by username or reason. **List** shows permanent bans and timeouts still in effect, **History** shows removed bans and expired timeouts; only the team owner can delete the history, after confirming. |
 | **Try again and undo** | Retries a ban on the channels where it could not be applied; removes a ban from all channels with one click. |
 | **Unban by name** | Type the username in **Ban > Unban**; the ban is removed from all of the team's channels. Bans that were issued by hand on Kick or before Magnetosphere, and are not on the list, are removed too, and the removal is recorded on the list. Lists longer than 10 (which can also be loaded from a file) are queued like a bulk ban. |
 | **Right-click shortcut** | On kick.com, open a user's card in chat, right-click the name on the card and choose "Ban on all team channels". The panel opens with that name. |
@@ -119,7 +119,7 @@ Firefox has no such feature, so there a small script that runs only on the invit
 | Remove a ban by name that is not on the list (issued by hand on Kick) | | ✓ | ✓ | ✓ |
 | Remove a ban issued by someone else | | | ✓ | ✓ |
 | Add and remove channels | | | ✓ | ✓ |
-| Delete the history | | | ✓ | ✓ |
+| Delete the history | | | | ✓ |
 | See and renew the invite code | | | ✓ | ✓ |
 | Remove a member with a lower role than yourself | | | ✓ | ✓ |
 | Assign roles, set the starting role for people who join | | | | ✓ |
@@ -131,9 +131,11 @@ Everyone except the owner can leave the team at any time.
 If the user whose name you type in **Unban** has an active ban on the list that another member issued, the
 list rule applies: only owners and admins can remove that ban.
 
-**Delete history** permanently deletes removed bans and expired timeouts for everyone on the team; it does
-not touch the bans on Kick. A ban record that could not be removed on a channel is not deleted, because the
-person may still be banned on that channel and the record is needed to retry the removal.
+**Delete history** is available only to the team owner. It permanently deletes removed bans and expired
+timeouts for everyone on the team; it does not touch the bans on Kick. A ban whose removal stalled on a
+channel for a temporary reason, such as Kick's rate limit, does not move to History: the person is still
+banned on that channel, so it stays on the List marked **Unban incomplete**. Once **Retry unban** completes
+the removal, it moves to History.
 
 ### Broadcaster permission sharing
 
