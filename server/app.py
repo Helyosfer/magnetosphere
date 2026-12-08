@@ -85,7 +85,7 @@ CFG = {
     "karma_ekipler": {int(x) for x in os.environ.get("KARMA_EKIPLER", "").split(",") if x.strip().isdigit()},
 }
 
-VERSION = "0.16.0"
+VERSION = "0.16.1"
 SCOPES = "user:read channel:read moderation:ban"
 # Tarayıcının identity.getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
 # Chrome: extension kimliği alt alan adıdır. Firefox: alt alan adı, eklenti kimliğinin (gecko id) SHA-1 özetidir;
