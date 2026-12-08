@@ -93,12 +93,22 @@ The package is written to dist/magnetosphere-0.22.1-firefox.zip. The script copi
 
 ```text
 A ban whose removal was cut short on a channel by Kick's rate limit now stays on the List marked "Unban incomplete" and can be retried with one click, instead of showing as removed in History. Only the team owner can delete the history.
+
+Also in this version:
+- Retrying an incomplete unban is available to the moderator who placed the ban and to team admins.
+- Interrupted bans and unbans now resume after a server restart instead of getting stuck.
+- When a channel hits its limit, the remaining capacity is shared fairly between teams.
+- Security and stability improvements in the extension and on the server.
 ```
 
 ## 0.22.2 inceleyici notu (Notes to Reviewer)
 
 ```text
-Changes since 0.22.1: panel logic only (panel.js, i18n.js, notes.js). Bans whose removal failed on a channel for a temporary reason are shown on the List with a "Retry unban" button that calls the existing retry endpoint on our server; the "Delete history" button is shown only to the team owner. No new permissions, no new content scripts, no new data collection.
+Changes since 0.22.1: panel logic only (panel.js, i18n.js, notes.js). Bans whose removal failed on a channel for a temporary reason are shown on the List with a "Retry unban" button that calls the existing retry endpoint on our server; the "Delete history" button is shown only to the team owner.
+
+background.js: the runtime message handler now accepts the "login" message only from this extension's own pages (sender.id equals runtime.id and sender.url starts with the extension's own URL); messages from content scripts or other origins are ignored. This only narrows what was already accepted.
+
+No new permissions, no new content scripts, no new host access, no new data collection. The remaining changes in this release are on our server (source in server/ of the same repository) and do not change what the extension sends.
 
 Build instructions: requires only Python 3.10+ (standard library, no dependencies). Unzip the source archive, then from its root run:
 python3 tools/paketle.py --firefox
