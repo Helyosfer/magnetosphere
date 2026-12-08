@@ -163,15 +163,16 @@ les droits du streamer quand ceux du modérateur ne suffisent pas.
 
 | Composant | Rôle |
 |---|---|
-| [`extension/`](extension) | L'extension Chrome (Manifest V3). L'interface que voit l'utilisateur ; elle n'envoie aucune requête à Kick par elle-même et ne voit ni ton mot de passe Kick ni ton token. |
+| [`extension/`](extension) | L'extension Chrome et Firefox (Manifest V3). L'interface que voit l'utilisateur ; elle n'envoie aucune requête à Kick par elle-même et ne voit ni ton mot de passe Kick ni ton token. |
 | [`server/`](server) | Le serveur Python (3.10+). Il conserve les équipes, les rôles, la liste partagée, la file et les sessions Kick ; il pose les bans via l'[API officielle](https://docs.kick.com/apis/moderation) de Kick. |
-| [`store/`](store) | Le texte et les visuels du Chrome Web Store. |
-| [`tools/`](tools) | Le script qui produit le paquet pour le store. |
+| [`store/`](store) | Les textes et les visuels du Chrome Web Store et de Firefox Add-ons. |
+| [`tools/`](tools) | Le script qui produit les paquets pour les stores, et des outils de maintenance du serveur. |
 | [`docs/`](docs) | La politique de confidentialité. |
 
 Le serveur est indispensable car le flux OAuth de Kick exige un Client Secret, et ce Secret ne peut pas être mis dans l'extension.
-Le serveur n'utilise que la bibliothèque standard de Python ; sa seule dépendance est le paquet
-`cryptography`, pour le chiffrement des tokens. Les données tiennent dans un seul fichier SQLite.
+Le serveur fonctionne avec la bibliothèque standard de Python ; il a besoin du paquet `cryptography`
+pour le chiffrement des tokens (et de `anthropic` si la modération facultative du chat est activée).
+Les données tiennent dans un seul fichier SQLite.
 
 L'extension du store utilise par défaut le serveur `magnetosphere.helyosfer.me` ; toute personne connectée
 peut y créer une équipe. Si tu préfères, tu peux monter ton propre serveur en suivant les étapes ci-dessous et y connecter l'extension.
@@ -233,7 +234,9 @@ peut quand même être copié et partagé. Le bouton apparaît si le serveur est
 L'identifiant d'une extension chargée à la main est fixé par la clé de `manifest.json`
 (`flmfmniipeobbaoahmbdkjnblbegalob`) ; il est identique sur chaque ordinateur. Le serveur n'accepte que les
 identifiants de la liste `ALLOWED_EXTENSION_IDS`. L'identifiant de l'extension installée depuis le store est différent
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`) ; pour accepter les deux, mets les deux dans la liste.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`) ; pour accepter les deux, mets les deux dans la liste. Si `PUBLIC_URL` est une adresse
+publique, le serveur ne démarre pas tant que cette liste est vide ; pour accepter volontairement toutes les
+extensions, mets `ALLOW_ANY_EXTENSION=1`.
 
 ### Mettre le serveur en ligne
 
@@ -339,7 +342,10 @@ Lus depuis le fichier `server/.env`.
 | `KICK_CLIENT_ID` | — | Le Client ID de l'application Kick |
 | `KICK_CLIENT_SECRET` | — | Le Client Secret de l'application Kick |
 | `TOKEN_ENCRYPTION_KEY` | vide | La clé qui chiffre les tokens Kick dans la base de données. Si elle est vide, les tokens restent en clair |
-| `ALLOWED_EXTENSION_IDS` | vide (toutes) | Les identifiants d'extension autorisés à se connecter et à appeler l'API, séparés par des virgules |
+| `ALLOWED_EXTENSION_IDS` | vide (toutes) | Les identifiants d'extension autorisés à se connecter et à appeler l'API, séparés par des virgules. Sur un serveur public, si elle reste vide, le serveur ne démarre pas |
+| `ALLOW_ANY_EXTENSION` | vide | Si `1`, un serveur public démarre même quand `ALLOWED_EXTENSION_IDS` est vide et accepte toutes les extensions |
+| `ALLOW_PLAINTEXT_TOKENS` | vide | Si `1`, un serveur public démarre même sans `TOKEN_ENCRYPTION_KEY` ; les tokens restent en clair |
+| `MAX_CONNECTIONS_PER_IP` | `40` | Le nombre de requêtes qu'une même adresse peut avoir en cours en même temps. Le reverse proxy doit transmettre l'adresse réelle dans `X-Forwarded-For` |
 | `ALLOWED_TEAM_CREATORS` | vide (tout le monde) | Les identifiants d'utilisateur Kick autorisés à créer une équipe, séparés par des virgules. Rejoindre par invitation reste toujours ouvert |
 | `PUBLIC_URL` | `http://localhost:8787` | L'adresse du serveur vue de l'extérieur. La Redirect URL sur Kick doit être `{PUBLIC_URL}/auth/callback` |
 | `HOST` | `127.0.0.1` | L'interface sur laquelle écouter |
@@ -360,7 +366,8 @@ Lus depuis le fichier `server/.env`.
 - **Cette extension uniquement.** Quand `ALLOWED_EXTENSION_IDS` est définie, une autre extension ne peut ni
   lancer le flux de connexion ni appeler l'API depuis le navigateur (CORS n'est ouvert qu'à l'identifiant autorisé).
 - **Flux de connexion.** OAuth se fait avec PKCE et un `state` à usage unique ; la session n'est remise qu'à
-  l'adresse de redirection propre à l'extension de Chrome.
+  l'adresse de redirection propre à l'extension du navigateur (`chromiumapp.org` sur Chrome,
+  `extensions.allizom.org` sur Firefox). L'extension n'accepte une demande de connexion que de ses propres pages.
 - **La session ne circule qu'en connexion chiffrée.** L'extension n'envoie pas la clé de session aux adresses
   `http://` autres que `localhost`, `127.0.0.1` et `[::1]` : elle ne lance pas la connexion, n'utilise pas la session
   si l'adresse enregistrée n'est pas chiffrée, et affiche un avertissement.
@@ -379,14 +386,22 @@ Lus depuis le fichier `server/.env`.
   côté Kick est révoqué. Les bans qu'il a posés restent dans la liste des autres équipes sans nom ; son identifiant Kick est aussi
   supprimé des enregistrements. Si la révocation côté Kick échoue, la réponse l'indique (`kick_revoked: false`).
 - **Permissions minimales.** Seuls l'accès aux informations de l'utilisateur, aux informations de la chaîne et au droit de bannir sont demandés à Kick. L'extension
-  n'utilise que les permissions `identity`, `storage` et `contextMenus` ; elle n'injecte aucun content script dans aucun site.
+  n'utilise que les permissions `identity`, `storage` et `contextMenus`. Le paquet Chrome n'injecte aucun content script dans aucun site ; le paquet Firefox
+  n'exécute qu'un petit script sur la page d'invitation (`/join`), qui transmet le code d'invitation.
 - **Limites.** Le corps d'une requête est limité à 1 Mo, une liste chargée d'un coup à 6 000 pseudos, et les entrées en attente dans la file d'une équipe
   à 20 000. Depuis une même adresse, 30 connexions au maximum peuvent être lancées en 10 minutes.
   Un compte peut envoyer au plus 300 requêtes par minute, créer au plus 10 équipes et être membre de 50 équipes ;
   une équipe compte au plus 50 chaînes et 200 membres. Un compte ne peut avoir que deux opérations simultanées vers Kick ;
   ainsi, un seul compte ne peut pas saturer la limite de débit commune de Kick et faire attendre les autres.
+  Une même adresse ne peut avoir que 40 requêtes en cours en même temps ; les points d'accès qui n'exigent pas de session
+  rejettent une requête avec corps sans le lire.
 - **Traitement robuste des requêtes.** Les requêtes corrompues ou envoyées à moitié ne gardent pas la connexion en suspens (délai
-  de 30 secondes) ; les erreurs inattendues sont renvoyées au client sous forme de 500 sans fuite de détails.
+  de 5 secondes pour les en-têtes, 30 pour le corps) ; les erreurs inattendues sont renvoyées au client sous forme de 500 sans
+  fuite de détails. Les requêtes que le serveur envoie vers l'extérieur ne suivent pas les redirections et la taille des
+  réponses est limitée.
+- **Tâches interrompues.** Si le serveur redémarre, la file et les tâches de ban automatique interrompues reprennent là où
+  elles s'étaient arrêtées. Un débannissement bloqué par la limite de débit de Kick sur une chaîne reste dans la Liste avec
+  l'étiquette « Débannissement incomplet » ; seul le modérateur qui a posé le ban ou un admin peut le relancer.
 - **File équitable.** La file est traitée à tour de rôle entre les équipes ; la longue liste d'une équipe ne fait pas attendre les autres.
 
 ### Vérifier le chiffrement
@@ -421,7 +436,9 @@ ce n'est pas une preuve indépendante de l'extérieur, mais ce qui est mesuré e
 - Le chiffrement protège contre la fuite du fichier de base de données ; quelqu'un qui prend le contrôle de tout le serveur peut aussi lire la clé.
 - Une personne qui rejoint avec un code d'invitation est modératrice par défaut et peut poser des bans sur les chaînes de l'équipe ; ne partage le code
   qu'avec des personnes de confiance, ou fais commencer les nouveaux comme spectateurs.
-- La limite de requêtes est par compte et conservée en mémoire ; mets en plus une limite dans le reverse proxy contre les requêtes sans session.
+- Les limites de requêtes sont conservées en mémoire et remises à zéro au redémarrage du serveur. Par adresse, seul le nombre
+  de requêtes en cours en même temps est limité ; mets en plus une limite de débit dans le reverse proxy contre un déluge de
+  requêtes sans session.
 - Si `TOKEN_ENCRYPTION_KEY` est vide, un serveur de test local affiche seulement un avertissement et stocke les tokens en clair.
   Si `PUBLIC_URL` n'est pas une adresse localhost, le serveur refuse de démarrer sans la clé ; avec
   `ALLOW_PLAINTEXT_TOKENS=1`, il tourne volontairement sans chiffrement.
@@ -457,6 +474,23 @@ distincte a été utilisée :
   et des champs qui n'étaient pas du texte étaient convertis en texte puis enregistrés.
 
 Résultat : aucune autre faille n'a été trouvée dans les domaines testés. Les limites connues sont ci-dessus.
+
+### Audit du code (décembre 2026)
+
+L'extension 0.22.2 et le serveur 0.16.0 ont été audités de nouveau, par le code et du point de vue d'un attaquant, le
+8 décembre 2026. Les failles trouvées ont été corrigées dans le serveur 0.16.1 et l'extension 0.22.2 ; un test a été
+ajouté dans `server/test_app.py` pour chacune :
+
+- Un modérateur pouvait terminer le débannissement inachevé d'un ban posé par quelqu'un d'autre, et un ban déjà levé
+  pouvait être levé une seconde fois.
+- Un en-tête `Content-Length` invalide provoquait une erreur que le gestionnaire de requêtes n'interceptait pas.
+- Après un redémarrage du serveur, les tâches de ban automatique restaient bloquées à l'état « en cours ».
+- Consommation de ressources : une seule adresse pouvait occuper toutes les connexions, les nouvelles connexions étaient
+  refusées quand la table des connexions démarrées était pleine, les requêtes sortantes suivaient les redirections et la
+  taille des réponses n'était pas limitée.
+- Les limites du nombre d'équipes et de chaînes pouvaient être dépassées par des requêtes simultanées.
+- Un serveur public acceptait toutes les extensions quand `ALLOWED_EXTENSION_IDS` était vide.
+- L'extension acceptait la demande de connexion depuis d'autres contextes que ses propres pages.
 
 ### Signaler une faille
 

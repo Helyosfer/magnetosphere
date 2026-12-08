@@ -166,15 +166,16 @@ permission**, the ban is applied with the broadcaster's permission when the mode
 
 | Part | What it does |
 |---|---|
-| [`extension/`](extension) | The Chrome extension (Manifest V3). The interface the user sees; it makes no Kick requests on its own and never sees your Kick password or token. |
+| [`extension/`](extension) | The Chrome and Firefox extension (Manifest V3). The interface the user sees; it makes no Kick requests on its own and never sees your Kick password or token. |
 | [`server/`](server) | The Python server (3.10+). Holds teams, roles, the shared list, the queue and Kick sessions; issues bans through Kick's [official API](https://docs.kick.com/apis/moderation). |
-| [`store/`](store) | The Chrome Web Store text and images. |
-| [`tools/`](tools) | The script that builds the store package. |
+| [`store/`](store) | The Chrome Web Store and Firefox Add-ons text and images. |
+| [`tools/`](tools) | The script that builds the store packages, and server maintenance tools. |
 | [`docs/`](docs) | The privacy policy. |
 
 The server is required because Kick's OAuth flow needs a Client Secret, and the Secret cannot be placed
-inside the extension. The server uses only the Python standard library; its one dependency is the
-`cryptography` package, for token encryption. The data lives in a single SQLite file.
+inside the extension. The server runs on the Python standard library; it needs the `cryptography`
+package for token encryption (and `anthropic` too if the optional chat moderation is on). The data lives
+in a single SQLite file.
 
 By default, the extension from the store uses the `magnetosphere.helyosfer.me` server; anyone who logs in
 can build a team there. If you like, you can set up your own server with the steps below and point the
@@ -237,7 +238,9 @@ appear in the panel; the code can still be copied and shared. The button appears
 The ID of an extension loaded by hand is pinned by the key in `manifest.json`
 (`flmfmniipeobbaoahmbdkjnblbegalob`); it comes out the same on every computer. The server accepts only the IDs
 in the `ALLOWED_EXTENSION_IDS` list. The ID of the extension installed from the store is different
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); to accept both, put both in the list.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); to accept both, put both in the list. If `PUBLIC_URL` is a public
+address, the server does not start while this list is empty; to accept every extension on purpose, set
+`ALLOW_ANY_EXTENSION=1`.
 
 ### Putting the server on the internet
 
@@ -345,7 +348,10 @@ Read from the `server/.env` file.
 | `KICK_CLIENT_ID` | — | The Kick application's Client ID |
 | `KICK_CLIENT_SECRET` | — | The Kick application's Client Secret |
 | `TOKEN_ENCRYPTION_KEY` | empty | The key that encrypts Kick tokens in the database. If empty, tokens stay in plain text |
-| `ALLOWED_EXTENSION_IDS` | empty (all) | Extension IDs allowed to log in and call the API, comma-separated |
+| `ALLOWED_EXTENSION_IDS` | empty (all) | Extension IDs allowed to log in and call the API, comma-separated. On a public server, leaving it empty stops the server from starting |
+| `ALLOW_ANY_EXTENSION` | empty | If `1`, a public server starts even when `ALLOWED_EXTENSION_IDS` is empty and accepts every extension |
+| `ALLOW_PLAINTEXT_TOKENS` | empty | If `1`, a public server starts even without `TOKEN_ENCRYPTION_KEY`; tokens stay in plain text |
+| `MAX_CONNECTIONS_PER_IP` | `40` | The number of requests one address can have in progress at the same time. The reverse proxy must pass the real address in `X-Forwarded-For` |
 | `ALLOWED_TEAM_CREATORS` | empty (everyone) | Kick user IDs allowed to create teams, comma-separated. Joining by invite is always open |
 | `PUBLIC_URL` | `http://localhost:8787` | The address the server is reached at from outside. The Redirect URL on Kick must be `{PUBLIC_URL}/auth/callback` |
 | `HOST` | `127.0.0.1` | The interface to listen on |
@@ -367,7 +373,8 @@ Read from the `server/.env` file.
 - **This extension only.** While `ALLOWED_EXTENSION_IDS` is set, no other extension can start the login flow
   or call the API from the browser (CORS is opened only to the allowed ID).
 - **Login flow.** OAuth is done with PKCE and a single-use `state`; the session is delivered only to
-  Chrome's extension-specific redirect address.
+  the browser's extension-specific redirect address (`chromiumapp.org` in Chrome, `extensions.allizom.org`
+  in Firefox). The extension accepts a login request only from its own pages.
 - **The session travels only over an encrypted connection.** The extension does not send the session key
   to `http://` addresses other than `localhost`, `127.0.0.1` and `[::1]`: it does not start the login, does
   not use the session if the saved address is unencrypted, and shows a warning.
@@ -388,16 +395,22 @@ Read from the `server/.env` file.
   Kick ID is also deleted from the records. If the revocation on Kick fails, the response says so
   (`kick_revoked: false`).
 - **Minimal permissions.** Only user information, channel information and ban permission are requested from
-  Kick. The extension uses only the `identity`, `storage` and `contextMenus` permissions; it injects no
-  content script into any site.
+  Kick. The extension uses only the `identity`, `storage` and `contextMenus` permissions. The Chrome package
+  injects no content script into any site; the Firefox package runs only a small script on the invite page
+  (`/join`) that passes the invite code on.
 - **Limits.** The request body is limited to 1 MB, a list loaded at one time to 6,000 names, and a team's
   pending records in the queue to 20,000. At most 30 logins can be started from the same address in 10
   minutes. An account can make at most 300 requests per minute, create at most 10 teams and be a member of
   50 teams; a team has at most 50 channels and 200 members. An account can have at most two operations going
   to Kick at the same time; this way a single account cannot fill the shared Kick rate limit and keep others
-  waiting.
-- **Robust request handling.** Malformed or half-sent requests do not hold a connection open (30-second
-  timeout); unexpected errors return as a 500 without leaking details to the client.
+  waiting. At most 40 requests can be in progress at the same time from one address; endpoints that need
+  no session reject a request with a body without reading it.
+- **Robust request handling.** Malformed or half-sent requests do not hold a connection open (5 seconds
+  for headers, 30 for the body); unexpected errors return as a 500 without leaking details to the client.
+  The server's outgoing requests do not follow redirects and the response size is limited.
+- **Unfinished jobs.** If the server restarts, the queue and automatic ban jobs that were cut off resume
+  where they stopped. An unban that hit Kick's rate limit on a channel stays on the List marked "Unban
+  incomplete"; only the moderator who issued the ban or an admin can retry it.
 - **Fair queue.** The queue is processed in turn across teams; one team's long list does not keep the others waiting.
 
 ### Verifying encryption
@@ -433,7 +446,9 @@ is public to everyone in this file.
 - Encryption protects against the database file leaking; someone who takes over the whole server can read the key too.
 - A person who joins with an invite code becomes a moderator by default and can issue bans on the team's
   channels; share the code only with people you trust, or start new members as viewers.
-- The rate limit is per account and kept in memory; also set a limit on the reverse proxy against requests without a session.
+- Rate limits are kept in memory and reset when the server restarts. Only the number of requests in progress
+  at the same time is limited per address; also set a rate limit on the reverse proxy against floods of
+  requests without a session.
 - If `TOKEN_ENCRYPTION_KEY` is empty, a local test server only prints a warning and stores tokens in plain
   text. If `PUBLIC_URL` is not a localhost address, the server refuses to start without the key; set
   `ALLOW_PLAINTEXT_TOKENS=1` to run without encryption on purpose.
@@ -470,6 +485,22 @@ repository, a separate test suite was used:
   (`http://`) server, and non-text fields being converted to text and saved.
 
 Result: no other vulnerability was found in the areas tested. The known limits are above.
+
+### Code audit (December 2026)
+
+Extension 0.22.2 and server 0.16.0 were audited again through the code, from an attacker's point of view,
+on 8 December 2026. The findings were fixed in server 0.16.1 and extension 0.22.2; a test was added to
+`server/test_app.py` for each:
+
+- A moderator being able to finish the half-done unban of a ban someone else issued, and an already
+  removed ban being removable a second time.
+- An invalid `Content-Length` header causing an error the request handler did not catch.
+- Automatic ban jobs staying stuck in the "running" state after a server restart.
+- Resource exhaustion: a single address being able to hold all the connections, new logins being refused
+  once the login-start table filled up, outgoing requests following redirects, and the response size being unlimited.
+- The team and channel count limits being exceedable with simultaneous requests.
+- A public server accepting every extension while `ALLOWED_EXTENSION_IDS` was empty.
+- The extension accepting a login request from contexts other than its own pages.
 
 ### Reporting a vulnerability
 

@@ -163,15 +163,15 @@ dengan izin streamer saat izin moderator tidak cukup.
 
 | Bagian | Fungsi |
 |---|---|
-| [`extension/`](extension) | Ekstensi Chrome (Manifest V3). Antarmuka yang dilihat pengguna; tidak mengirim permintaan Kick sendiri dan tidak pernah melihat kata sandi atau token Kick-mu. |
+| [`extension/`](extension) | Ekstensi Chrome dan Firefox (Manifest V3). Antarmuka yang dilihat pengguna; tidak mengirim permintaan Kick sendiri dan tidak pernah melihat kata sandi atau token Kick-mu. |
 | [`server/`](server) | Server Python (3.10+). Menyimpan tim, peran, daftar bersama, antrean, dan sesi Kick; mengirim ban lewat [API resmi](https://docs.kick.com/apis/moderation) Kick. |
-| [`store/`](store) | Teks dan gambar Chrome Web Store. |
-| [`tools/`](tools) | Skrip yang membuat paket untuk store. |
+| [`store/`](store) | Teks dan gambar Chrome Web Store dan Firefox Add-ons. |
+| [`tools/`](tools) | Skrip yang membuat paket untuk store, serta alat perawatan server. |
 | [`docs/`](docs) | Kebijakan privasi. |
 
 Server wajib ada karena alur OAuth Kick meminta Client Secret; Secret tidak boleh ditaruh di dalam ekstensi.
-Server hanya memakai pustaka standar Python; satu-satunya dependensinya adalah paket `cryptography` untuk
-enkripsi token. Data disimpan dalam satu file SQLite.
+Server berjalan dengan pustaka standar Python; untuk enkripsi token dibutuhkan paket `cryptography`
+(dan `anthropic` juga kalau pemeriksaan chat opsional diaktifkan). Data disimpan dalam satu file SQLite.
 
 Ekstensi dari store secara default memakai server `magnetosphere.helyosfer.me`; siapa pun yang masuk bisa
 membuat tim di sana. Kalau mau, kamu bisa memasang server sendiri dengan langkah-langkah di bawah dan menyambungkan ekstensi ke sana.
@@ -233,7 +233,9 @@ tetap bisa disalin dan dibagikan. Tombol ini muncul jika server berversi 0.12.0 
 ID ekstensi yang dimuat manual dikunci oleh kunci di `manifest.json`
 (`flmfmniipeobbaoahmbdkjnblbegalob`); hasilnya sama di setiap komputer. Server hanya menerima
 ID dalam daftar `ALLOWED_EXTENSION_IDS`. ID ekstensi yang dipasang dari store berbeda
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); untuk menerima keduanya, tulis keduanya di daftar.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); untuk menerima keduanya, tulis keduanya di daftar. Kalau `PUBLIC_URL`
+berupa alamat publik, server tidak mau jalan saat daftar ini kosong; untuk sengaja menerima semua ekstensi,
+tulis `ALLOW_ANY_EXTENSION=1`.
 
 ### Membuka server ke internet
 
@@ -339,7 +341,10 @@ Dibaca dari file `server/.env`.
 | `KICK_CLIENT_ID` | — | Client ID aplikasi Kick |
 | `KICK_CLIENT_SECRET` | — | Client Secret aplikasi Kick |
 | `TOKEN_ENCRYPTION_KEY` | kosong | Kunci yang mengenkripsi token Kick di database. Kalau kosong, token tersimpan sebagai teks biasa |
-| `ALLOWED_EXTENSION_IDS` | kosong (semua) | ID ekstensi yang boleh login dan memanggil API, dipisah koma |
+| `ALLOWED_EXTENSION_IDS` | kosong (semua) | ID ekstensi yang boleh login dan memanggil API, dipisah koma. Di server publik, kalau dikosongkan server tidak mau jalan |
+| `ALLOW_ANY_EXTENSION` | kosong | Kalau `1`, server publik tetap jalan walau `ALLOWED_EXTENSION_IDS` kosong dan menerima semua ekstensi |
+| `ALLOW_PLAINTEXT_TOKENS` | kosong | Kalau `1`, server publik tetap jalan tanpa `TOKEN_ENCRYPTION_KEY`; token tersimpan sebagai teks biasa |
+| `MAX_CONNECTIONS_PER_IP` | `40` | Jumlah permintaan yang boleh berjalan bersamaan dari satu alamat. Reverse proxy harus meneruskan alamat asli lewat `X-Forwarded-For` |
 | `ALLOWED_TEAM_CREATORS` | kosong (semua) | ID pengguna Kick yang boleh membuat tim, dipisah koma. Bergabung lewat undangan selalu terbuka |
 | `PUBLIC_URL` | `http://localhost:8787` | Alamat server yang diakses dari luar. Redirect URL di Kick harus `{PUBLIC_URL}/auth/callback` |
 | `HOST` | `127.0.0.1` | Interface yang didengarkan |
@@ -360,7 +365,8 @@ Dibaca dari file `server/.env`.
 - **Hanya ekstensi ini.** Saat `ALLOWED_EXTENSION_IDS` diatur, ekstensi lain tidak bisa memulai alur login
   ataupun memanggil API dari browser (CORS hanya dibuka untuk ID yang diizinkan).
 - **Alur login.** OAuth dilakukan dengan PKCE dan `state` sekali pakai; sesi hanya diserahkan ke alamat
-  redirect khusus ekstensi milik Chrome.
+  redirect khusus ekstensi milik browser (`chromiumapp.org` di Chrome, `extensions.allizom.org` di Firefox).
+  Ekstensi hanya menerima permintaan login dari halamannya sendiri.
 - **Sesi hanya dikirim lewat koneksi terenkripsi.** Ekstensi tidak mengirim kunci sesi ke alamat `http://`
   selain `localhost`, `127.0.0.1`, dan `[::1]`: tidak memulai login, tidak memakai sesi
   kalau alamat tersimpan tidak terenkripsi, dan menampilkan peringatan.
@@ -380,14 +386,21 @@ Dibaca dari file `server/.env`.
   akses di Kick dicabut. Ban yang dia pasang di daftar tim lain tetap ada tanpa nama; ID Kick-nya juga
   dihapus dari catatan. Kalau pencabutan di Kick gagal, respons memberi tahu (`kick_revoked: false`).
 - **Izin minimum.** Dari Kick hanya diminta informasi pengguna, informasi channel, dan izin ban. Ekstensi
-  hanya memakai izin `identity`, `storage`, dan `contextMenus`; tidak menyisipkan content script ke situs mana pun.
+  hanya memakai izin `identity`, `storage`, dan `contextMenus`. Paket Chrome tidak menyisipkan content script ke
+  situs mana pun; paket Firefox hanya menjalankan skrip kecil di halaman undangan (`/join`) yang meneruskan kode undangan.
 - **Batas.** Body permintaan dibatasi 1 MB, daftar yang dimuat sekali dibatasi 6.000 nama, dan catatan antrean
   sebuah tim dibatasi 20.000. Dari satu alamat paling banyak 30 login bisa dimulai dalam 10 menit.
   Satu akun paling banyak mengirim 300 permintaan per menit, membuat 10 tim, dan menjadi anggota 50 tim;
   satu tim paling banyak punya 50 channel dan 200 anggota. Satu akun paling banyak punya dua operasi ke Kick pada saat yang sama;
-  dengan begitu satu akun tidak bisa menghabiskan batas kecepatan Kick bersama dan membuat yang lain menunggu.
+  dengan begitu satu akun tidak bisa menghabiskan batas kecepatan Kick bersama dan membuat yang lain menunggu. Dari satu alamat paling banyak
+  40 permintaan bisa berjalan bersamaan; endpoint yang tidak butuh sesi menolak permintaan berbody tanpa membacanya.
 - **Penanganan permintaan yang tangguh.** Permintaan yang rusak atau terkirim setengah tidak menahan koneksi
-  (timeout 30 detik); error tak terduga dikembalikan sebagai 500 tanpa membocorkan detail ke klien.
+  (timeout 5 detik untuk header dan 30 detik untuk body); error tak terduga dikembalikan sebagai 500 tanpa
+  membocorkan detail ke klien. Permintaan keluar dari server tidak mengikuti redirect dan ukuran responsnya dibatasi.
+- **Pekerjaan yang terhenti di tengah.** Kalau server dimulai ulang, pekerjaan antrean dan ban otomatis yang
+  belum selesai dilanjutkan dari titik terakhir. Pencabutan ban di sebuah channel yang terkena batas
+  permintaan Kick tetap ada di Daftar dengan label "Pencabutan ban belum selesai"; yang bisa mencobanya lagi
+  hanya moderator yang memasang ban itu atau admin.
 - **Antrean yang adil.** Antrean diproses bergiliran antar tim; daftar panjang satu tim tidak membuat yang lain menunggu.
 
 ### Memverifikasi enkripsi
@@ -422,7 +435,8 @@ server; ini bukan bukti independen dari luar, tetapi apa yang diukur terbuka unt
 - Enkripsi melindungi dari bocornya file database; orang yang menguasai seluruh server juga bisa membaca kuncinya.
 - Orang yang bergabung dengan kode undangan secara default menjadi moderator dan bisa mem-ban di channel tim; bagikan
   kode hanya ke orang yang kamu percaya atau mulai anggota baru sebagai penonton.
-- Batas permintaan berlaku per akun dan disimpan di memori; pasang batas tambahan di reverse proxy untuk permintaan tanpa sesi.
+- Batas permintaan disimpan di memori dan direset saat server dimulai ulang. Per alamat, yang dibatasi hanya
+  jumlah permintaan yang berjalan bersamaan; pasang juga batas laju di reverse proxy untuk banjir permintaan tanpa sesi.
 - Kalau `TOKEN_ENCRYPTION_KEY` kosong, server uji lokal hanya menulis peringatan dan menyimpan token sebagai teks biasa.
   Kalau `PUBLIC_URL` bukan alamat localhost, server tidak mau berjalan tanpa kunci; atur
   `ALLOW_PLAINTEXT_TOKENS=1` untuk sengaja berjalan tanpa enkripsi.
@@ -458,6 +472,22 @@ rangkaian tes terpisah:
   dan kolom yang bukan teks diubah menjadi teks lalu disimpan.
 
 Hasil: tidak ditemukan celah lain di area yang diuji. Batasan yang diketahui ada di atas.
+
+### Audit kode (Desember 2026)
+
+Ekstensi 0.22.2 dan server 0.16.0 diaudit ulang pada 8 Desember 2026 lewat pembacaan kode dengan sudut pandang
+penyerang. Temuannya sudah diperbaiki di server 0.16.1 dan ekstensi 0.22.2; untuk tiap temuan ditambahkan tes
+di `server/test_app.py`:
+
+- Moderator bisa menyelesaikan pencabutan ban yang belum tuntas milik orang lain, dan ban yang sudah dicabut
+  bisa dicabut untuk kedua kalinya.
+- Header `Content-Length` yang tidak valid menyebabkan error yang tidak tertangkap di penanganan permintaan.
+- Pekerjaan ban otomatis macet di status "berjalan" saat server dimulai ulang.
+- Pemakaian sumber daya: satu alamat bisa menahan semua koneksi, login baru ditolak saat tabel login yang
+  dimulai penuh, permintaan keluar mengikuti redirect, dan ukuran respons tidak dibatasi.
+- Batas jumlah tim dan channel bisa dilampaui oleh permintaan yang datang bersamaan.
+- Server publik menerima semua ekstensi saat `ALLOWED_EXTENSION_IDS` kosong.
+- Ekstensi menerima permintaan login juga dari konteks selain halamannya sendiri.
 
 ### Laporan kerentanan
 

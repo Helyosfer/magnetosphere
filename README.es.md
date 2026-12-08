@@ -167,15 +167,16 @@ el permiso del moderador no alcanza el baneo se aplica con el permiso del stream
 
 | Componente | Qué hace |
 |---|---|
-| [`extension/`](extension) | Extensión de Chrome (Manifest V3). La interfaz que ve el usuario; no hace ninguna solicitud a Kick por sí sola y no ve tu contraseña de Kick ni tu token. |
+| [`extension/`](extension) | Extensión de Chrome y Firefox (Manifest V3). La interfaz que ve el usuario; no hace ninguna solicitud a Kick por sí sola y no ve tu contraseña de Kick ni tu token. |
 | [`server/`](server) | Servidor en Python (3.10+). Guarda los equipos, los roles, la lista compartida, la cola y las sesiones de Kick; pone los baneos mediante la [API oficial](https://docs.kick.com/apis/moderation) de Kick. |
-| [`store/`](store) | Texto e imágenes de Chrome Web Store. |
-| [`tools/`](tools) | Script que genera el paquete para la tienda. |
+| [`store/`](store) | Textos e imágenes de Chrome Web Store y de Complementos de Firefox. |
+| [`tools/`](tools) | Script que genera los paquetes para las tiendas y herramientas de mantenimiento del servidor. |
 | [`docs/`](docs) | Política de privacidad. |
 
 El servidor es imprescindible porque el flujo OAuth de Kick exige un Client Secret, y el Secret no puede ir
-dentro de la extensión. El servidor usa solo la biblioteca estándar de Python; su única dependencia es el
-paquete `cryptography`, para cifrar los tokens. Los datos se guardan en un único archivo SQLite.
+dentro de la extensión. El servidor funciona con la biblioteca estándar de Python; necesita el
+paquete `cryptography` para cifrar los tokens (y `anthropic` si la moderación opcional del chat está activada).
+Los datos se guardan en un único archivo SQLite.
 
 La extensión de la tienda usa por defecto el servidor `magnetosphere.helyosfer.me`; cualquiera que inicie
 sesión puede crear un equipo allí. Si quieres, con los pasos de abajo puedes montar tu propio servidor y
@@ -239,7 +240,9 @@ igualmente. El botón aparece si el servidor es 0.12.0 o más reciente.
 El ID de la extensión cargada a mano queda fijado por la clave de `manifest.json`
 (`flmfmniipeobbaoahmbdkjnblbegalob`); sale igual en todos los ordenadores. El servidor solo acepta los ID de
 la lista `ALLOWED_EXTENSION_IDS`. El ID de la extensión instalada desde la tienda es distinto
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); para aceptar ambos, escribe los dos en la lista.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); para aceptar ambos, escribe los dos en la lista. Si `PUBLIC_URL` es una dirección
+pública, el servidor no arranca mientras esta lista esté vacía; para aceptar todas las extensiones a propósito,
+escribe `ALLOW_ANY_EXTENSION=1`.
 
 ### Publicar el servidor en internet
 
@@ -348,7 +351,10 @@ Se lee del archivo `server/.env`.
 | `KICK_CLIENT_ID` | — | Client ID de la aplicación de Kick |
 | `KICK_CLIENT_SECRET` | — | Client Secret de la aplicación de Kick |
 | `TOKEN_ENCRYPTION_KEY` | vacío | Clave que cifra los tokens de Kick en la base de datos. Si está vacía, los tokens quedan en texto plano |
-| `ALLOWED_EXTENSION_IDS` | vacío (todos) | ID de extensión a los que se permite iniciar sesión y llamar a la API, separados por comas |
+| `ALLOWED_EXTENSION_IDS` | vacío (todos) | ID de extensión a los que se permite iniciar sesión y llamar a la API, separados por comas. En un servidor público, si queda vacía el servidor no arranca |
+| `ALLOW_ANY_EXTENSION` | vacío | Si es `1`, un servidor público arranca aunque `ALLOWED_EXTENSION_IDS` esté vacía y acepta todas las extensiones |
+| `ALLOW_PLAINTEXT_TOKENS` | vacío | Si es `1`, un servidor público arranca incluso sin `TOKEN_ENCRYPTION_KEY`; los tokens quedan en texto plano |
+| `MAX_CONNECTIONS_PER_IP` | `40` | Número de solicitudes que una misma dirección puede tener en curso a la vez. El proxy inverso debe pasar la dirección real en `X-Forwarded-For` |
 | `ALLOWED_TEAM_CREATORS` | vacío (todos) | ID de usuario de Kick que pueden crear equipos, separados por comas. Unirse por invitación está siempre permitido |
 | `PUBLIC_URL` | `http://localhost:8787` | Dirección con la que se accede al servidor desde fuera. La Redirect URL en Kick debe ser `{PUBLIC_URL}/auth/callback` |
 | `HOST` | `127.0.0.1` | Interfaz en la que escucha |
@@ -370,7 +376,8 @@ Se lee del archivo `server/.env`.
 - **Solo esta extensión.** Con `ALLOWED_EXTENSION_IDS` definida, ninguna otra extensión puede iniciar el flujo
   de inicio de sesión ni llamar a la API desde el navegador (CORS solo se abre para el ID permitido).
 - **Flujo de inicio de sesión.** OAuth se hace con PKCE y un `state` de un solo uso; la sesión solo se entrega
-  a la dirección de redirección propia de la extensión en Chrome.
+  a la dirección de redirección propia de la extensión en el navegador (`chromiumapp.org` en Chrome,
+  `extensions.allizom.org` en Firefox). La extensión solo acepta la solicitud de inicio de sesión desde sus propias páginas.
 - **La sesión solo viaja por conexiones cifradas.** La extensión no envía la clave de sesión a direcciones
   `http://` que no sean `localhost`, `127.0.0.1` o `[::1]`: no inicia el inicio de sesión, no usa la sesión si
   la dirección guardada no está cifrada y muestra una advertencia.
@@ -391,17 +398,24 @@ Se lee del archivo `server/.env`.
   revoca el acceso en Kick. Los baneos que puso en las listas de otros equipos quedan sin nombre; su ID de Kick
   también se borra de los registros. Si la revocación en Kick falla, la respuesta lo indica (`kick_revoked: false`).
 - **Permisos mínimos.** A Kick solo se le piden información de usuario, información de canal y permiso de
-  baneo. La extensión solo usa los permisos `identity`, `storage` y `contextMenus`; no inyecta scripts de
-  contenido en ningún sitio.
+  baneo. La extensión solo usa los permisos `identity`, `storage` y `contextMenus`. El paquete de Chrome no inyecta scripts de
+  contenido en ningún sitio; el de Firefox solo ejecuta un pequeño script en la página de invitación (`/join`)
+  que transmite el código de invitación.
 - **Límites.** El cuerpo de la solicitud está limitado a 1 MB, la lista cargada de una vez a 6.000 nombres y
   los registros en espera en la cola de un equipo a 20.000. Desde la misma dirección se pueden iniciar como
   máximo 30 inicios de sesión cada 10 minutos. Una cuenta puede hacer como máximo 300 solicitudes por minuto,
   crear como máximo 10 equipos y ser miembro de 50; un equipo tiene como máximo 50 canales y 200 miembros. Una
   cuenta puede tener como máximo dos operaciones hacia Kick al mismo tiempo; así una sola cuenta no puede
   agotar el límite de velocidad compartido de Kick y hacer esperar a las demás.
+  Desde una misma dirección pueden estar en curso como máximo 40 solicitudes a la vez; los puntos de acceso que no
+  requieren sesión rechazan una solicitud con cuerpo sin leerlo.
 - **Procesamiento robusto de solicitudes.** Las solicitudes dañadas o enviadas a medias no dejan la conexión
-  colgada (tiempo de espera de 30 segundos); los errores inesperados vuelven al cliente como 500 sin filtrar
-  detalles.
+  colgada (tiempo de espera de 5 segundos para las cabeceras y 30 para el cuerpo); los errores inesperados vuelven
+  al cliente como 500 sin filtrar detalles. Las solicitudes que el servidor hace hacia fuera no siguen redirecciones
+  y el tamaño de la respuesta está limitado.
+- **Trabajos interrumpidos.** Si el servidor se reinicia, la cola y los trabajos de baneo automático que quedaron a
+  medias continúan donde se detuvieron. Un desbaneo frenado por el límite de velocidad de Kick en un canal queda en
+  la Lista con la etiqueta «Desbaneo incompleto»; solo puede reintentarlo el moderador que puso el baneo o un admin.
 - **Cola justa.** La cola se procesa por turnos entre los equipos; la lista larga de un equipo no hace esperar
   a los demás.
 
@@ -439,8 +453,9 @@ se mide es público para todos en este archivo.
   servidor también puede leer la clave.
 - Quien se une con el código de invitación es moderador por defecto y puede banear en los canales del equipo;
   comparte el código solo con personas de confianza o haz que los nuevos empiecen como espectadores.
-- El límite de solicitudes es por cuenta y se mantiene en memoria; contra las solicitudes sin sesión, pon además
-  un límite en el proxy inverso.
+- Los límites de solicitudes se mantienen en memoria y se reinician cuando el servidor se reinicia. Por dirección solo
+  se limita el número de solicitudes en curso a la vez; contra una avalancha de solicitudes sin sesión, pon además
+  un límite de velocidad en el proxy inverso.
 - Si `TOKEN_ENCRYPTION_KEY` está vacía, un servidor local de prueba solo escribe una advertencia y guarda los
   tokens en texto plano. Si `PUBLIC_URL` no es una dirección localhost, el servidor no arranca sin la clave;
   con `ALLOW_PLAINTEXT_TOKENS=1` se ejecuta sin cifrado a propósito.
@@ -478,6 +493,23 @@ de este repositorio, se usó un conjunto de pruebas aparte:
   cifrado (`http://`) y que los campos que no eran texto se convirtieran en texto y se guardaran.
 
 Resultado: no se encontraron otras vulnerabilidades en las áreas probadas. Las limitaciones conocidas están arriba.
+
+### Auditoría del código (diciembre de 2026)
+
+La extensión 0.22.2 y el servidor 0.16.0 se volvieron a auditar a través del código, con la mirada de un atacante, el
+8 de diciembre de 2026. Lo encontrado se corrigió en el servidor 0.16.1 y la extensión 0.22.2; para cada caso se añadió
+una prueba en `server/test_app.py`:
+
+- Un moderador podía completar el desbaneo a medias de un baneo puesto por otra persona, y un baneo ya levantado
+  podía levantarse por segunda vez.
+- Una cabecera `Content-Length` no válida provocaba un error que el manejador de solicitudes no capturaba.
+- Tras reiniciar el servidor, los trabajos de baneo automático se quedaban atascados en el estado «en curso».
+- Consumo de recursos: una sola dirección podía ocupar todas las conexiones, se rechazaban los inicios de sesión nuevos
+  cuando se llenaba la tabla de inicios en curso, las solicitudes salientes seguían redirecciones y el tamaño de la
+  respuesta no tenía límite.
+- Con solicitudes simultáneas se podían superar los límites de equipos y de canales.
+- Un servidor público aceptaba todas las extensiones cuando `ALLOWED_EXTENSION_IDS` estaba vacía.
+- La extensión aceptaba la solicitud de inicio de sesión desde contextos distintos de sus propias páginas.
 
 ### Informar de una vulnerabilidad
 

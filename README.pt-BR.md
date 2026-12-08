@@ -167,15 +167,16 @@ streamer do canal está na equipe e ativou o compartilhamento em **Equipe > Sua 
 
 | Parte | O que faz |
 |---|---|
-| [`extension/`](extension) | Extensão do Chrome (Manifest V3). A interface que o usuário vê; não faz nenhuma requisição à Kick por conta própria e não vê a sua senha nem o seu token da Kick. |
+| [`extension/`](extension) | Extensão do Chrome e do Firefox (Manifest V3). A interface que o usuário vê; não faz nenhuma requisição à Kick por conta própria e não vê a sua senha nem o seu token da Kick. |
 | [`server/`](server) | Servidor em Python (3.10+). Guarda as equipes, os cargos, a lista compartilhada, a fila e as sessões da Kick; aplica os bans pela [API oficial](https://docs.kick.com/apis/moderation) da Kick. |
-| [`store/`](store) | Texto e imagens da Chrome Web Store. |
-| [`tools/`](tools) | Script que gera o pacote da loja. |
+| [`store/`](store) | Textos e imagens da Chrome Web Store e dos Complementos do Firefox. |
+| [`tools/`](tools) | Script que gera os pacotes da loja e ferramentas de manutenção do servidor. |
 | [`docs/`](docs) | Política de privacidade. |
 
 O servidor é indispensável porque o fluxo OAuth da Kick exige um Client Secret, e o Secret não pode ficar
-dentro da extensão. O servidor usa apenas a biblioteca padrão do Python; a única dependência é o pacote
-`cryptography`, para a criptografia dos tokens. Os dados ficam em um único arquivo SQLite.
+dentro da extensão. O servidor funciona com a biblioteca padrão do Python; para a criptografia dos tokens
+é preciso o pacote `cryptography` (e também o `anthropic`, se a moderação opcional de chat estiver ativada).
+Os dados ficam em um único arquivo SQLite.
 
 Por padrão, a extensão da loja usa o servidor `magnetosphere.helyosfer.me`; qualquer pessoa que fizer login
 pode criar uma equipe lá. Se preferir, você pode montar o seu próprio servidor com os passos abaixo e
@@ -239,7 +240,9 @@ o servidor é a versão 0.12.0 ou mais nova.
 O ID de uma extensão carregada manualmente é fixado pela chave do `manifest.json`
 (`flmfmniipeobbaoahmbdkjnblbegalob`); é o mesmo em qualquer computador. O servidor só aceita os IDs que
 estão em `ALLOWED_EXTENSION_IDS`. O ID da extensão instalada pela loja é diferente
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); para aceitar os dois, coloque os dois na lista.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); para aceitar os dois, coloque os dois na lista. Se `PUBLIC_URL` for
+um endereço público, o servidor não inicia com essa lista vazia; para aceitar qualquer extensão de
+propósito, defina `ALLOW_ANY_EXTENSION=1`.
 
 ### Expor o servidor na internet
 
@@ -350,7 +353,10 @@ Lidas do arquivo `server/.env`.
 | `KICK_CLIENT_ID` | — | Client ID do aplicativo da Kick |
 | `KICK_CLIENT_SECRET` | — | Client Secret do aplicativo da Kick |
 | `TOKEN_ENCRYPTION_KEY` | vazio | Chave que criptografa os tokens da Kick no banco de dados. Se estiver vazia, os tokens ficam em texto puro |
-| `ALLOWED_EXTENSION_IDS` | vazio (todos) | IDs de extensão com permissão para fazer login e chamar a API, separados por vírgula |
+| `ALLOWED_EXTENSION_IDS` | vazio (todos) | IDs de extensão com permissão para fazer login e chamar a API, separados por vírgula. Em um servidor público, se ficar vazia, o servidor não inicia |
+| `ALLOW_ANY_EXTENSION` | vazio | Com `1`, um servidor público também inicia com `ALLOWED_EXTENSION_IDS` vazia e aceita qualquer extensão |
+| `ALLOW_PLAINTEXT_TOKENS` | vazio | Com `1`, um servidor público também inicia sem `TOKEN_ENCRYPTION_KEY`; os tokens ficam em texto puro |
+| `MAX_CONNECTIONS_PER_IP` | `40` | Quantidade de requisições simultâneas permitidas por endereço. O proxy reverso deve repassar o endereço real em `X-Forwarded-For` |
 | `ALLOWED_TEAM_CREATORS` | vazio (todos) | IDs de usuário da Kick que podem criar equipes, separados por vírgula. Entrar por convite é sempre permitido |
 | `PUBLIC_URL` | `http://localhost:8787` | Endereço do servidor acessado de fora. A Redirect URL na Kick deve ser `{PUBLIC_URL}/auth/callback` |
 | `HOST` | `127.0.0.1` | Interface em que o servidor escuta |
@@ -372,7 +378,8 @@ Lidas do arquivo `server/.env`.
 - **Somente esta extensão.** Com `ALLOWED_EXTENSION_IDS` definida, nenhuma outra extensão consegue iniciar o
   fluxo de login nem chamar a API pelo navegador (o CORS só é aberto para o ID permitido).
 - **Fluxo de login.** O OAuth usa PKCE e um `state` de uso único; a sessão só é entregue ao endereço de
-  redirecionamento exclusivo da extensão no Chrome.
+  redirecionamento exclusivo da extensão no navegador (`chromiumapp.org` no Chrome, `extensions.allizom.org`
+  no Firefox). A extensão só aceita o pedido de login vindo das suas próprias páginas.
 - **A sessão só trafega por conexão criptografada.** A extensão não envia a chave de sessão para endereços
   `http://` que não sejam `localhost`, `127.0.0.1` e `[::1]`: não inicia o login, não usa a sessão se o
   endereço salvo não for criptografado e mostra um aviso.
@@ -395,17 +402,25 @@ Lidas do arquivo `server/.env`.
   nome; o ID da Kick também é apagado dos registros. Se a revogação na Kick falhar, a resposta informa
   (`kick_revoked: false`).
 - **Permissões mínimas.** À Kick só são pedidos informações do usuário, informações do canal e permissão de
-  ban. A extensão usa apenas as permissões `identity`, `storage` e `contextMenus`; não injeta scripts de
-  conteúdo em nenhum site.
+  ban. A extensão usa apenas as permissões `identity`, `storage` e `contextMenus`. O pacote do Chrome não
+  injeta scripts de conteúdo em nenhum site; o do Firefox executa apenas um pequeno script na página de
+  convite (`/join`), que repassa o código de convite.
 - **Limites.** O corpo da requisição é limitado a 1 MB, a lista carregada de uma vez a 6.000 nomes e os
   registros de uma equipe aguardando na fila a 20.000. Do mesmo endereço, podem ser iniciados no máximo 30
   logins em 10 minutos. Uma conta pode fazer no máximo 300 requisições por minuto, criar no máximo 10 equipes
   e participar de 50; uma equipe tem no máximo 50 canais e 200 membros. Uma conta pode ter no máximo duas
   operações indo para a Kick ao mesmo tempo; assim, uma única conta não consegue esgotar o limite de taxa
-  compartilhado da Kick e deixar as outras esperando.
+  compartilhado da Kick e deixar as outras esperando. Do mesmo endereço, podem ficar em andamento no
+  máximo 40 requisições ao mesmo tempo; os endpoints que não exigem sessão recusam requisições com corpo
+  sem lê-lo.
 - **Tratamento robusto de requisições.** Requisições malformadas ou enviadas pela metade não deixam a
-  conexão pendurada (timeout de 30 segundos); erros inesperados voltam como 500 sem vazar detalhes ao
-  cliente.
+  conexão pendurada (timeout de 5 segundos para os cabeçalhos e de 30 para o corpo); erros inesperados
+  voltam como 500 sem vazar detalhes ao cliente. As requisições que o servidor faz para fora não seguem
+  redirecionamentos e o tamanho da resposta é limitado.
+- **Tarefas interrompidas.** Se o servidor reiniciar, as tarefas da fila e de ban automático que ficaram
+  pela metade continuam de onde pararam. Quando a Kick limita a taxa e um desban em um canal fica
+  incompleto, ele permanece na Lista com o rótulo "Desbanimento incompleto"; só o moderador que deu o ban
+  ou um admin pode tentar de novo.
 - **Fila justa.** A fila é processada de forma alternada entre as equipes; a lista longa de uma equipe não
   faz as outras esperarem.
 
@@ -446,8 +461,9 @@ medido está aberto a todos neste arquivo.
   também consegue ler a chave.
 - Quem entra com o código de convite começa como moderador por padrão e pode dar bans nos canais da equipe;
   compartilhe o código só com quem você confia ou faça os novos membros começarem como espectadores.
-- O limite de requisições é por conta e fica na memória; defina também um limite no proxy reverso contra
-  requisições sem sessão.
+- Os limites de requisições ficam na memória e são zerados quando o servidor reinicia. Por endereço, só
+  o número de requisições simultâneas é limitado; contra uma enxurrada de requisições sem sessão, defina
+  também um limite de taxa no proxy reverso.
 - Se `TOKEN_ENCRYPTION_KEY` estiver vazia, um servidor local de teste só imprime um aviso e guarda os tokens
   em texto puro. Se `PUBLIC_URL` não for um endereço localhost, o servidor não inicia sem a chave; com
   `ALLOW_PLAINTEXT_TOKENS=1` ele roda sem criptografia de propósito.
@@ -485,6 +501,23 @@ deste repositório, foi usada uma suíte de testes separada:
   criptografia (`http://`) e campos que não eram texto serem convertidos em texto e salvos.
 
 Resultado: nenhuma outra falha foi encontrada nas áreas testadas. Os limites conhecidos estão acima.
+
+### Auditoria de código (dezembro de 2026)
+
+A extensão 0.22.2 e o servidor 0.16.0 foram auditados de novo em 8 de dezembro de 2026, lendo o código com
+olhar de atacante. O que foi encontrado está corrigido no servidor 0.16.1 e na extensão 0.22.2; para cada
+item foi adicionado um teste em `server/test_app.py`:
+
+- Um moderador poder concluir o desban incompleto de um ban dado por outra pessoa, e um ban já removido
+  poder ser removido uma segunda vez.
+- Um cabeçalho `Content-Length` inválido causar um erro não tratado no manipulador de requisições.
+- Os trabalhos de ban automático ficarem presos no estado "em execução" quando o servidor reiniciava.
+- Consumo de recursos: um único endereço poder ocupar todas as conexões, novos logins serem recusados
+  quando a tabela de logins iniciados enchia, as requisições feitas para fora seguirem redirecionamentos e
+  o tamanho da resposta não ter limite.
+- Os limites de equipes e de canais poderem ser ultrapassados com requisições simultâneas.
+- Um servidor público aceitar qualquer extensão quando `ALLOWED_EXTENSION_IDS` estava vazia.
+- A extensão aceitar o pedido de login também de contextos que não fossem as suas próprias páginas.
 
 ### Reportar vulnerabilidades
 

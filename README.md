@@ -161,15 +161,15 @@ yayıncının yetkisiyle uygulanır.
 
 | Parça | Ne yapar |
 |---|---|
-| [`extension/`](extension) | Chrome uzantısı (Manifest V3). Kullanıcının gördüğü arayüz; kendi başına hiçbir Kick isteği atmaz ve Kick şifreni ya da token'ını görmez. |
+| [`extension/`](extension) | Chrome ve Firefox uzantısı (Manifest V3). Kullanıcının gördüğü arayüz; kendi başına hiçbir Kick isteği atmaz ve Kick şifreni ya da token'ını görmez. |
 | [`server/`](server) | Python sunucusu (3.10+). Ekipleri, rolleri, ortak listeyi, sırayı ve Kick oturumlarını tutar; banları Kick'in [resmi API'si](https://docs.kick.com/apis/moderation) üzerinden atar. |
-| [`store/`](store) | Chrome Web Store metni ve görselleri. |
-| [`tools/`](tools) | Mağaza paketini üreten betik. |
+| [`store/`](store) | Chrome Web Store ve Firefox Eklentileri metinleri ve görselleri. |
+| [`tools/`](tools) | Mağaza paketlerini üreten betik ve sunucu bakım araçları. |
 | [`docs/`](docs) | Gizlilik politikası. |
 
 Kick'in OAuth akışı bir Client Secret istediği için sunucu şarttır; Secret uzantının içine konamaz.
-Sunucu yalnızca Python standart kütüphanesini kullanır; tek bağımlılığı token şifrelemesi için
-`cryptography` paketidir. Veriler tek bir SQLite dosyasında durur.
+Sunucu Python standart kütüphanesiyle çalışır; token şifrelemesi için `cryptography` paketi gerekir
+(isteğe bağlı sohbet denetimi açıksa `anthropic` de). Veriler tek bir SQLite dosyasında durur.
 
 Mağazadaki uzantı varsayılan olarak `magnetosphere.helyosfer.me` sunucusunu kullanır; giriş yapan herkes
 orada ekip kurabilir. İstersen aşağıdaki adımlarla kendi sunucunu kurup uzantıyı ona bağlayabilirsin.
@@ -231,7 +231,9 @@ yine kopyalanıp paylaşılabilir. Düğme sunucu 0.12.0 ya da daha yeniyse gör
 Elle yüklenen uzantının kimliği `manifest.json` içindeki anahtarla sabitlenmiştir
 (`flmfmniipeobbaoahmbdkjnblbegalob`); her bilgisayarda aynı çıkar. Sunucu yalnızca
 `ALLOWED_EXTENSION_IDS` listesindeki kimlikleri kabul eder. Mağazadan kurulan uzantının kimliği farklıdır
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); ikisini de kabul etmek için ikisini de listeye yaz.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); ikisini de kabul etmek için ikisini de listeye yaz. `PUBLIC_URL`
+herkese açık bir adresse sunucu bu liste boşken açılmaz; her uzantıyı bilerek kabul etmek için
+`ALLOW_ANY_EXTENSION=1` yaz.
 
 ### Sunucuyu internete açmak
 
@@ -337,7 +339,10 @@ veritabanıyla çalışır. Yedeği yalnızca veri bozulduysa, servis durdurulmu
 | `KICK_CLIENT_ID` | — | Kick uygulamasının Client ID'si |
 | `KICK_CLIENT_SECRET` | — | Kick uygulamasının Client Secret'ı |
 | `TOKEN_ENCRYPTION_KEY` | boş | Kick tokenlarını veritabanında şifreleyen anahtar. Boşsa tokenlar düz metin kalır |
-| `ALLOWED_EXTENSION_IDS` | boş (hepsi) | Giriş yapmasına ve API'yi çağırmasına izin verilen uzantı kimlikleri, virgülle ayrılmış |
+| `ALLOWED_EXTENSION_IDS` | boş (hepsi) | Giriş yapmasına ve API'yi çağırmasına izin verilen uzantı kimlikleri, virgülle ayrılmış. Herkese açık sunucuda boş bırakılırsa sunucu açılmaz |
+| `ALLOW_ANY_EXTENSION` | boş | `1` ise herkese açık sunucu `ALLOWED_EXTENSION_IDS` boşken de açılır ve her uzantıyı kabul eder |
+| `ALLOW_PLAINTEXT_TOKENS` | boş | `1` ise herkese açık sunucu `TOKEN_ENCRYPTION_KEY` olmadan da açılır; tokenlar düz metin kalır |
+| `MAX_CONNECTIONS_PER_IP` | `40` | Bir adresten aynı anda sürebilecek istek sayısı. Ters vekil gerçek adresi `X-Forwarded-For` ile iletmelidir |
 | `ALLOWED_TEAM_CREATORS` | boş (herkes) | Ekip oluşturabilecek Kick kullanıcı kimlikleri, virgülle ayrılmış. Davetle katılmak her durumda açıktır |
 | `PUBLIC_URL` | `http://localhost:8787` | Sunucunun dışarıdan erişilen adresi. Kick'teki Redirect URL `{PUBLIC_URL}/auth/callback` olmalı |
 | `HOST` | `127.0.0.1` | Dinlenecek arayüz |
@@ -357,8 +362,9 @@ veritabanıyla çalışır. Yedeği yalnızca veri bozulduysa, servis durdurulmu
   geçersiz olur. Çıkış yapmak kullanıcının tüm oturumlarını kapatır.
 - **Yalnızca bu uzantı.** `ALLOWED_EXTENSION_IDS` tanımlıyken başka bir uzantı ne giriş akışını
   başlatabilir ne de tarayıcıdan API'yi çağırabilir (CORS yalnızca izinli kimliğe açılır).
-- **Giriş akışı.** OAuth, PKCE ve tek kullanımlık `state` ile yapılır; oturum yalnızca Chrome'un uzantıya
-  özel yönlendirme adresine teslim edilir.
+- **Giriş akışı.** OAuth, PKCE ve tek kullanımlık `state` ile yapılır; oturum yalnızca tarayıcının uzantıya
+  özel yönlendirme adresine (Chrome'da `chromiumapp.org`, Firefox'ta `extensions.allizom.org`) teslim edilir.
+  Uzantı giriş isteğini yalnızca kendi sayfalarından kabul eder.
 - **Oturum yalnızca şifreli bağlantıyla gider.** Uzantı, `localhost`, `127.0.0.1` ve `[::1]` dışındaki
   `http://` adreslere oturum anahtarı göndermez: girişi başlatmaz, kayıtlı adres şifresizse oturumu
   kullanmaz ve uyarı gösterir.
@@ -378,14 +384,20 @@ veritabanıyla çalışır. Yedeği yalnızca veri bozulduysa, servis durdurulmu
   erişim geri alınır. Başka ekiplerin listesinde attığı banlar adsız olarak kalır; Kick kimliği de
   kayıtlardan silinir. Kick'teki iptal başarısız olursa yanıt bunu bildirir (`kick_revoked: false`).
 - **Asgari izin.** Kick'ten yalnızca kullanıcı bilgisi, kanal bilgisi ve ban yetkisi istenir. Uzantı
-  yalnızca `identity`, `storage` ve `contextMenus` izinlerini kullanır; hiçbir siteye içerik betiği eklemez.
+  yalnızca `identity`, `storage` ve `contextMenus` izinlerini kullanır. Chrome paketi hiçbir siteye içerik
+  betiği eklemez; Firefox paketi yalnızca davet sayfasında (`/join`) davet kodunu ileten küçük bir betik çalıştırır.
 - **Sınırlar.** İstek gövdesi 1 MB ile, tek seferde yüklenen liste 6.000 adla, bir ekibin sırada
   bekleyen kaydı 20.000 ile sınırlıdır. Aynı adresten 10 dakikada en fazla 30 giriş başlatılabilir.
   Bir hesap dakikada en fazla 300 istek atabilir, en fazla 10 ekip kurabilir ve 50 ekibe üye olabilir;
   bir ekipte en fazla 50 kanal ve 200 üye olur. Bir hesabın aynı anda Kick'e giden en fazla iki işlemi
-  olabilir; böylece tek bir hesap ortak Kick hız sınırını doldurup diğerlerini bekletemez.
-- **Sağlam istek işleme.** Bozuk ya da yarım gönderilen istekler bağlantıyı askıda tutmaz (30 saniye
-  zaman aşımı); beklenmeyen hatalar istemciye ayrıntı sızdırmadan 500 olarak döner.
+  olabilir; böylece tek bir hesap ortak Kick hız sınırını doldurup diğerlerini bekletemez. Aynı adresten
+  aynı anda en fazla 40 istek sürebilir; oturum gerektirmeyen uç noktalar gövdeli isteği okumadan reddeder.
+- **Sağlam istek işleme.** Bozuk ya da yarım gönderilen istekler bağlantıyı askıda tutmaz (başlıklar için
+  5, gövde için 30 saniye); beklenmeyen hatalar istemciye ayrıntı sızdırmadan 500 olarak döner. Sunucunun
+  dışarıya attığı istekler yönlendirme izlemez ve yanıt boyutu sınırlıdır.
+- **Yarıda kalan işler.** Sunucu yeniden başlarsa yarıda kalan sıra ve otomatik ban işleri kaldığı
+  yerden sürer. Bir kanalda Kick'in hız sınırına takılan ban kaldırma Liste'de "Kaldırma yarım kaldı"
+  etiketiyle kalır; yeniden denemeyi yalnızca banı atan moderatör ya da bir yönetici yapabilir.
 - **Adil sıra.** Sıra ekipler arasında dönüşümlü işlenir; bir ekibin uzun listesi diğerlerini bekletmez.
 
 ### Şifrelemeyi doğrulamak
@@ -420,7 +432,8 @@ dışarıdan bağımsız bir kanıt değildir, ama neyin ölçüldüğü bu dosy
 - Şifreleme, veritabanı dosyasının sızmasına karşı korur; sunucunun tamamını ele geçiren biri anahtarı da okuyabilir.
 - Davet koduyla katılan kişi varsayılan olarak moderatör olur ve ekibin kanallarında ban atabilir; kodu
   yalnızca güvendiğin kişilerle paylaş ya da katılanları izleyici olarak başlat.
-- İstek sınırı hesap başınadır ve bellekte tutulur; oturumsuz isteklere karşı ters vekilde ayrıca sınır koy.
+- İstek sınırları bellekte tutulur ve sunucu yeniden başlayınca sıfırlanır. Adres başına yalnızca aynı
+  anda süren istek sayısı sınırlıdır; oturumsuz istek yağmuruna karşı ters vekilde ayrıca hız sınırı koy.
 - `TOKEN_ENCRYPTION_KEY` boşsa yerel denemede sunucu yalnızca uyarı basar ve tokenları düz metin saklar.
   `PUBLIC_URL` bu bilgisayarın dışında bir adresse (localhost değilse) anahtar olmadan açılmaz; bilerek şifresiz çalıştırmak için
   `ALLOW_PLAINTEXT_TOKENS=1`.
@@ -456,6 +469,21 @@ takımı kullanıldı:
   gönderebilmesi ve metin olmayan alanların metne çevrilip kaydedilmesi.
 
 Sonuç: test edilen alanlarda başka açık bulunmadı. Bilinen sınırlar yukarıda.
+
+### Kod denetimi (Aralık 2026)
+
+Uzantı 0.22.2 ve sunucu 0.16.0, 8 Aralık 2026'da saldırgan gözüyle kod üzerinden yeniden denetlendi.
+Bulunanlar sunucu 0.16.1 ve uzantı 0.22.2'de düzeltildi; her biri için `server/test_app.py`'ye test eklendi:
+
+- Bir moderatörün, başkasının attığı banın yarım kalan kaldırmasını tamamlayabilmesi ve kaldırılmış bir
+  banın ikinci kez kaldırılabilmesi.
+- Geçersiz `Content-Length` başlığının istek işleyicide yakalanmayan bir hataya yol açması.
+- Sunucu yeniden başlayınca otomatik ban işlerinin "çalışıyor" durumunda takılı kalması.
+- Kaynak tüketimi: tek bir adresin bütün bağlantıları tutabilmesi, giriş başlatma tablosu dolunca yeni
+  girişlerin reddedilmesi, dışarıya atılan isteklerin yönlendirme izlemesi ve yanıt boyutunun sınırsız olması.
+- Aynı anda gelen isteklerde ekip ve kanal sayısı sınırlarının aşılabilmesi.
+- Herkese açık sunucunun `ALLOWED_EXTENSION_IDS` boşken her uzantıyı kabul etmesi.
+- Uzantının giriş isteğini kendi sayfaları dışındaki bağlamlardan da kabul etmesi.
 
 ### Açık bildirimi
 

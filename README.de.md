@@ -163,15 +163,16 @@ angewendet, wenn die Rechte des Moderators nicht ausreichen.
 
 | Teil | Was er macht |
 |---|---|
-| [`extension/`](extension) | Chrome-Erweiterung (Manifest V3). Die Oberfläche, die der Nutzer sieht; sie sendet von sich aus keine Kick-Anfragen und sieht weder dein Kick-Passwort noch dein Token. |
+| [`extension/`](extension) | Chrome- und Firefox-Erweiterung (Manifest V3). Die Oberfläche, die der Nutzer sieht; sie sendet von sich aus keine Kick-Anfragen und sieht weder dein Kick-Passwort noch dein Token. |
 | [`server/`](server) | Python-Server (3.10+). Hält Teams, Rollen, die gemeinsame Liste, die Warteschlange und die Kick-Sitzungen; setzt Banns über die [offizielle API](https://docs.kick.com/apis/moderation) von Kick. |
-| [`store/`](store) | Text und Bilder für den Chrome Web Store. |
-| [`tools/`](tools) | Skript, das das Store-Paket erzeugt. |
+| [`store/`](store) | Texte und Bilder für den Chrome Web Store und Firefox-Add-ons. |
+| [`tools/`](tools) | Skript, das die Store-Pakete erzeugt, und Wartungswerkzeuge für den Server. |
 | [`docs/`](docs) | Datenschutzerklärung. |
 
 Der Server ist erforderlich, weil Kicks OAuth-Ablauf ein Client Secret verlangt; das Secret darf nicht in die Erweiterung.
-Der Server nutzt nur die Python-Standardbibliothek; seine einzige Abhängigkeit ist das Paket
-`cryptography` für die Token-Verschlüsselung. Die Daten liegen in einer einzigen SQLite-Datei.
+Der Server läuft mit der Python-Standardbibliothek; für die Token-Verschlüsselung braucht er das Paket
+`cryptography` (und `anthropic`, wenn die optionale Chat-Moderation aktiv ist). Die Daten liegen in einer
+einzigen SQLite-Datei.
 
 Die Erweiterung aus dem Store nutzt standardmäßig den Server `magnetosphere.helyosfer.me`; jeder, der sich anmeldet,
 kann dort ein Team gründen. Wenn du möchtest, kannst du mit den folgenden Schritten einen eigenen Server aufsetzen und die Erweiterung damit verbinden.
@@ -233,7 +234,9 @@ lässt sich trotzdem kopieren und teilen. Die Schaltfläche erscheint ab Server 
 Die ID einer von Hand geladenen Erweiterung ist durch den Schlüssel in `manifest.json` festgelegt
 (`flmfmniipeobbaoahmbdkjnblbegalob`); auf jedem Rechner ist sie gleich. Der Server akzeptiert nur
 IDs aus der Liste `ALLOWED_EXTENSION_IDS`. Die ID der Erweiterung aus dem Store ist eine andere
-(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); um beide zuzulassen, trage beide in die Liste ein.
+(`kjbbjooackbcfeeoolkfpmdbkomjiflh`); um beide zuzulassen, trage beide in die Liste ein. Ist `PUBLIC_URL` eine öffentliche
+Adresse, startet der Server bei leerer Liste nicht; um bewusst jede Erweiterung zuzulassen, setze
+`ALLOW_ANY_EXTENSION=1`.
 
 ### Server im Internet erreichbar machen
 
@@ -339,7 +342,10 @@ Werden aus der Datei `server/.env` gelesen.
 | `KICK_CLIENT_ID` | — | Client ID der Kick-App |
 | `KICK_CLIENT_SECRET` | — | Client Secret der Kick-App |
 | `TOKEN_ENCRYPTION_KEY` | leer | Schlüssel, der die Kick-Tokens in der Datenbank verschlüsselt. Ist er leer, bleiben die Tokens im Klartext |
-| `ALLOWED_EXTENSION_IDS` | leer (alle) | Erweiterungs-IDs, die sich anmelden und die API aufrufen dürfen, durch Kommas getrennt |
+| `ALLOWED_EXTENSION_IDS` | leer (alle) | Erweiterungs-IDs, die sich anmelden und die API aufrufen dürfen, durch Kommas getrennt. Bleibt sie auf einem öffentlichen Server leer, startet der Server nicht |
+| `ALLOW_ANY_EXTENSION` | leer | Bei `1` startet ein öffentlicher Server auch bei leerer `ALLOWED_EXTENSION_IDS` und lässt jede Erweiterung zu |
+| `ALLOW_PLAINTEXT_TOKENS` | leer | Bei `1` startet ein öffentlicher Server auch ohne `TOKEN_ENCRYPTION_KEY`; die Tokens bleiben im Klartext |
+| `MAX_CONNECTIONS_PER_IP` | `40` | Anzahl der Anfragen, die von einer Adresse gleichzeitig laufen dürfen. Der Reverse Proxy muss die echte Adresse per `X-Forwarded-For` weitergeben |
 | `ALLOWED_TEAM_CREATORS` | leer (alle) | Kick-Nutzer-IDs, die Teams anlegen dürfen, durch Kommas getrennt. Der Beitritt per Einladung ist in jedem Fall offen |
 | `PUBLIC_URL` | `http://localhost:8787` | Von außen erreichbare Adresse des Servers. Die Redirect URL bei Kick muss `{PUBLIC_URL}/auth/callback` sein |
 | `HOST` | `127.0.0.1` | Schnittstelle, auf der gelauscht wird |
@@ -360,7 +366,8 @@ Werden aus der Datei `server/.env` gelesen.
 - **Nur diese Erweiterung.** Ist `ALLOWED_EXTENSION_IDS` gesetzt, kann keine andere Erweiterung den Anmeldeablauf
   starten oder die API aus dem Browser aufrufen (CORS wird nur für die erlaubte ID geöffnet).
 - **Anmeldeablauf.** OAuth läuft mit PKCE und einmal verwendbarem `state`; die Sitzung wird nur an die
-  erweiterungsspezifische Weiterleitungsadresse von Chrome übergeben.
+  erweiterungsspezifische Weiterleitungsadresse des Browsers übergeben (`chromiumapp.org` in Chrome,
+  `extensions.allizom.org` in Firefox). Die Erweiterung nimmt eine Anmeldeanfrage nur von ihren eigenen Seiten an.
 - **Die Sitzung geht nur über verschlüsselte Verbindungen.** Die Erweiterung sendet den Sitzungsschlüssel nicht an
   `http://`-Adressen außer `localhost`, `127.0.0.1` und `[::1]`: Sie startet die Anmeldung nicht, nutzt die Sitzung nicht,
   wenn die gespeicherte Adresse unverschlüsselt ist, und zeigt eine Warnung.
@@ -380,14 +387,21 @@ Werden aus der Datei `server/.env` gelesen.
   bei Kick widerrufen. Banns, die er in den Listen anderer Teams gesetzt hat, bleiben anonym erhalten; auch die Kick-ID wird
   aus den Einträgen gelöscht. Schlägt der Widerruf bei Kick fehl, meldet die Antwort das (`kick_revoked: false`).
 - **Minimale Berechtigungen.** Von Kick werden nur Nutzerinformationen, Kanalinformationen und Bannrechte angefordert. Die Erweiterung
-  nutzt nur die Berechtigungen `identity`, `storage` und `contextMenus`; sie fügt auf keiner Website ein Content-Skript ein.
+  nutzt nur die Berechtigungen `identity`, `storage` und `contextMenus`. Das Chrome-Paket fügt auf keiner Website ein Content-Skript ein; das Firefox-Paket
+  führt nur auf der Einladungsseite (`/join`) ein kleines Skript aus, das den Einladungscode weitergibt.
 - **Limits.** Der Anfragekörper ist auf 1 MB begrenzt, eine auf einmal geladene Liste auf 6.000 Namen, die in der Warteschlange
   wartenden Einträge eines Teams auf 20.000. Von derselben Adresse können in 10 Minuten höchstens 30 Anmeldungen gestartet werden.
   Ein Konto kann höchstens 300 Anfragen pro Minute senden, höchstens 10 Teams gründen und Mitglied in 50 Teams sein;
   ein Team hat höchstens 50 Kanäle und 200 Mitglieder. Ein Konto kann gleichzeitig höchstens zwei Vorgänge an Kick senden;
   so kann ein einzelnes Konto das gemeinsame Kick-Ratenlimit nicht ausschöpfen und die anderen warten lassen.
+  Von derselben Adresse dürfen höchstens 40 Anfragen gleichzeitig laufen; Endpunkte ohne Sitzung weisen eine Anfrage mit
+  Körper ab, ohne ihn zu lesen.
 - **Robuste Anfrageverarbeitung.** Fehlerhafte oder unvollständig gesendete Anfragen halten die Verbindung nicht offen (Timeout
-  von 30 Sekunden); unerwartete Fehler kommen als 500 zurück, ohne dem Client Details preiszugeben.
+  von 5 Sekunden für die Header, 30 für den Körper); unerwartete Fehler kommen als 500 zurück, ohne dem Client Details
+  preiszugeben. Ausgehende Anfragen des Servers folgen keinen Weiterleitungen, und die Antwortgröße ist begrenzt.
+- **Unterbrochene Arbeiten.** Startet der Server neu, werden unterbrochene Warteschlangen- und automatische Bann-Aufträge dort
+  fortgesetzt, wo sie stehen geblieben sind. Ein Entbannen, das an Kicks Ratenlimit gescheitert ist, bleibt in der Liste mit
+  der Markierung „Entbannen unvollständig“; erneut versuchen kann es nur der Moderator, der den Bann gesetzt hat, oder ein Admin.
 - **Faire Warteschlange.** Die Warteschlange wird reihum zwischen den Teams abgearbeitet; die lange Liste eines Teams lässt die anderen nicht warten.
 
 ### Die Verschlüsselung prüfen
@@ -422,7 +436,8 @@ er ist kein unabhängiger Beweis von außen, aber was gemessen wird, ist in dies
 - Die Verschlüsselung schützt vor dem Abfluss der Datenbankdatei; wer den ganzen Server übernimmt, kann auch den Schlüssel lesen.
 - Wer per Einladungscode beitritt, wird standardmäßig Moderator und kann in den Kanälen des Teams bannen; teile den Code
   nur mit Leuten, denen du vertraust, oder lass Beitretende als Zuschauer starten.
-- Das Anfragelimit gilt pro Konto und liegt im Arbeitsspeicher; setze für Anfragen ohne Sitzung zusätzlich ein Limit im Reverse Proxy.
+- Die Anfragelimits liegen im Arbeitsspeicher und werden beim Neustart des Servers zurückgesetzt. Pro Adresse ist nur die Zahl
+  der gleichzeitig laufenden Anfragen begrenzt; setze gegen eine Flut von Anfragen ohne Sitzung zusätzlich ein Ratenlimit im Reverse Proxy.
 - Ist `TOKEN_ENCRYPTION_KEY` leer, gibt ein lokaler Testserver nur eine Warnung aus und speichert die Tokens im Klartext.
   Ist `PUBLIC_URL` keine localhost-Adresse, startet der Server ohne Schlüssel nicht; mit
   `ALLOW_PLAINTEXT_TOKENS=1` läuft er bewusst unverschlüsselt.
@@ -458,6 +473,21 @@ eingesetzt:
   und dass Felder, die kein Text sind, in Text umgewandelt und gespeichert wurden.
 
 Ergebnis: In den getesteten Bereichen wurde keine weitere Schwachstelle gefunden. Die bekannten Grenzen stehen oben.
+
+### Code-Audit (Dezember 2026)
+
+Erweiterung 0.22.2 und Server 0.16.0 wurden am 8. Dezember 2026 aus Angreifersicht erneut anhand des Codes geprüft.
+Die Funde wurden in Server 0.16.1 und Erweiterung 0.22.2 behoben; für jeden wurde ein Test in `server/test_app.py` ergänzt:
+
+- Ein Moderator konnte das unvollständige Entbannen eines Banns abschließen, den jemand anderes gesetzt hatte, und ein bereits
+  aufgehobener Bann ließ sich ein zweites Mal aufheben.
+- Ein ungültiger `Content-Length`-Header löste einen Fehler aus, den der Anfragehandler nicht abfing.
+- Automatische Bann-Aufträge blieben nach einem Serverneustart im Zustand „läuft“ hängen.
+- Ressourcenverbrauch: Eine einzelne Adresse konnte alle Verbindungen belegen, neue Anmeldungen wurden abgelehnt, sobald die
+  Tabelle der gestarteten Anmeldungen voll war, ausgehende Anfragen folgten Weiterleitungen, und die Antwortgröße war unbegrenzt.
+- Bei gleichzeitigen Anfragen ließen sich die Limits für Teams und Kanäle überschreiten.
+- Ein öffentlicher Server ließ jede Erweiterung zu, wenn `ALLOWED_EXTENSION_IDS` leer war.
+- Die Erweiterung nahm die Anmeldeanfrage auch aus anderen Kontexten als ihren eigenen Seiten an.
 
 ### Sicherheitslücke melden
 
