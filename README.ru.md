@@ -8,6 +8,7 @@
 Забаньте пользователя сразу на всех каналах, где вы модератор.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![Лицензия: GPL-3.0](https://img.shields.io/badge/лицензия-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -79,7 +80,7 @@ Magnetosphere сводит это к одному действию: вы оди�
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/en/promo-small-440x280.png" alt="Установите Magnetosphere из Chrome Web Store" width="300" align="right"></a>
 
 1. **Установите.** Добавьте расширение [из Chrome Web Store](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh).
-   Работает в браузерах на основе Chromium, таких как Chrome, Edge и Brave; Firefox не поддерживается.
+   Работает в браузерах на основе Chromium, таких как Chrome, Edge и Brave; версия для Firefox есть в [дополнениях Firefox](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **Войдите.** Нажмите на значок Magnetosphere и выберите **Войти через Kick**. Вход выполняется на
    собственной странице Kick; расширение не видит ваш пароль.
 3. **Начните.** Нажмите **Начать одному**; ваш канал автоматически добавится в список. Если вас пригласили в
@@ -104,6 +105,7 @@ Magnetosphere сводит это к одному действию: вы оди�
 Код приглашения находится в части ссылки после символа `#`; браузер не отправляет эту часть на сервер, поэтому
 код не попадает в журналы сервера или Cloudflare. Страница передаёт код расширению через Chrome
 `externally_connectable`; для этого не требуется нового разрешения.
+В Firefox такой функции нет, поэтому там код передаёт расширению небольшой скрипт, который работает только на странице приглашения.
 
 <br clear="right">
 

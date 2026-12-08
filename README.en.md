@@ -8,6 +8,7 @@
 Ban a user in every channel you moderate, in one go.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -79,7 +80,7 @@ The name comes from the magnetic shield (the magnetosphere) that protects the Ea
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/en/promo-small-440x280.png" alt="Install Magnetosphere from the Chrome Web Store" width="300" align="right"></a>
 
 1. **Install.** Add the extension [from the Chrome Web Store](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh).
-   It works in Chromium-based browsers such as Chrome, Edge and Brave; Firefox is not supported.
+   It works in Chromium-based browsers such as Chrome, Edge and Brave; the Firefox version is on [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **Log in.** Click the Magnetosphere icon and press **Log in with Kick**. Login happens on Kick's own
    page; the extension never sees your password.
 3. **Start.** Press **Start on my own**; your own channel is added to the list automatically. If you were
@@ -104,6 +105,7 @@ channel list and ban list.
 The invite code is the part of the link after the `#` sign; the browser does not send that part to the
 server, so the code never ends up in server or Cloudflare logs. The page hands the code to the extension
 through Chrome's `externally_connectable` feature, which does not ask for any new permission.
+Firefox has no such feature, so there a small script that runs only on the invite page passes the code to the extension.
 
 <br clear="right">
 

@@ -8,6 +8,7 @@
 Bannis un utilisateur d'un seul coup sur toutes les chaînes que tu modères.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![Licence : GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -79,7 +80,7 @@ Son nom vient du bouclier magnétique (la magnétosphère) qui protège la Terre
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/en/promo-small-440x280.png" alt="Installer Magnetosphere depuis le Chrome Web Store" width="300" align="right"></a>
 
 1. **Installe.** Ajoute l'extension depuis le [Chrome Web Store](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh).
-   Elle fonctionne dans les navigateurs basés sur Chromium comme Chrome, Edge et Brave ; Firefox n'est pas pris en charge.
+   Elle fonctionne dans les navigateurs basés sur Chromium comme Chrome, Edge et Brave ; la version Firefox est disponible sur [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **Connecte-toi.** Clique sur l'icône Magnetosphere puis sur **Se connecter avec Kick**. La connexion se fait
    sur la page de Kick ; l'extension ne voit pas ton mot de passe.
 3. **Commence.** Clique sur **Commencer seul** ; ta propre chaîne est ajoutée automatiquement à la liste. Si on t'a
@@ -103,6 +104,7 @@ demande de l'ouvrir dans Chrome sur un ordinateur. Tu peux aussi partager le cod
 Le code d'invitation se trouve dans la partie du lien après le `#` ; le navigateur n'envoie pas cette partie au serveur, donc le code
 n'apparaît pas dans les journaux du serveur ni de Cloudflare. La page transmet le code à l'extension grâce à la
 fonctionnalité `externally_connectable` de Chrome ; elle ne demande aucune nouvelle permission.
+Firefox n'a pas cette fonctionnalité ; un petit script qui ne s'exécute que sur la page d'invitation y transmet le code à l'extension.
 
 <br clear="right">
 

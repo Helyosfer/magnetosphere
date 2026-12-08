@@ -8,6 +8,7 @@
 احظر المستخدم في كل القنوات التي تشرف عليها بخطوة واحدة.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![الرخصة: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -80,7 +81,7 @@
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/ar/promo-small-440x280.png" alt="ثبّت Magnetosphere من Chrome Web Store" width="300" align="left"></a>
 
 1. **ثبّت.** أضف الإضافة من [Chrome Web Store](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh).
-   تعمل على المتصفحات المبنية على Chromium مثل Chrome وEdge وBrave؛ ولا يدعم Firefox.
+   تعمل على المتصفحات المبنية على Chromium مثل Chrome وEdge وBrave؛ ونسخة Firefox متاحة في [إضافات Firefox](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **سجّل الدخول.** انقر على أيقونة Magnetosphere ثم اضغط **تسجيل الدخول عبر Kick**. يتم تسجيل الدخول
    في صفحة Kick نفسها؛ ولا ترى الإضافة كلمة مرورك.
 3. **ابدأ.** اضغط **ابدأ بمفردي**؛ فتُضاف قناتك إلى القائمة تلقائيًا. وإن كنت مدعوًّا إلى فريق فالصق
@@ -102,6 +103,7 @@
 رمز الدعوة موجود في الجزء الذي يلي علامة `#` في الرابط؛ ولا يرسل المتصفح هذا الجزء إلى الخادم، فلا يصل
 الرمز إلى سجلات الخادم أو Cloudflare. وتسلّم الصفحة الرمز إلى الإضافة عبر خاصية `externally_connectable`
 في Chrome، وهذه الخاصية لا تطلب أي إذن جديد.
+لا تتوفر هذه الخاصية في Firefox، لذلك يسلّم الرمز إلى الإضافة هناك نصٌّ برمجي صغير يعمل في صفحة الدعوة فقط.
 
 <br clear="left">
 

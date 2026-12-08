@@ -8,6 +8,7 @@
 Bir kullanıcıyı moderatörü olduğun tüm kanallarda tek seferde banla.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![Lisans: GPL-3.0](https://img.shields.io/badge/lisans-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -79,7 +80,7 @@ Adını, Dünya'yı güneş rüzgârına karşı koruyan manyetik kalkandan (man
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/tanitim-kucuk-440x280.png" alt="Magnetosphere'i Chrome Web Store'dan kur" width="300" align="right"></a>
 
 1. **Kur.** Uzantıyı [Chrome Web Store'dan](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
-   ekle. Chrome, Edge ve Brave gibi Chromium tabanlı tarayıcılarda çalışır; Firefox desteklenmez.
+   ekle. Chrome, Edge ve Brave gibi Chromium tabanlı tarayıcılarda çalışır; Firefox sürümü [Firefox Eklentileri'nde](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **Giriş yap.** Magnetosphere simgesine tıkla ve **Kick ile giriş yap**'a bas. Giriş Kick'in kendi
    sayfasında yapılır; uzantı şifreni görmez.
 3. **Başla.** **Tek başıma başla**'ya bas; kendi kanalın listeye kendiliğinden eklenir. Bir ekibe davet
@@ -103,6 +104,7 @@ açmayı söyler. Bağlantı yerine kodu da paylaşabilirsin. Katılanlar aynı 
 Davet kodu bağlantının `#` işaretinden sonraki kısmındadır; tarayıcı bu kısmı sunucuya göndermez, kod
 sunucu ya da Cloudflare günlüklerine düşmez. Sayfa kodu eklentiye Chrome'un `externally_connectable`
 özelliğiyle verir; bu özellik yeni bir izin istemez.
+Firefox'ta bu özellik olmadığı için kodu, yalnızca davet sayfasında çalışan küçük bir betik eklentiye iletir.
 
 <br clear="right">
 

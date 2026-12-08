@@ -8,6 +8,7 @@
 Banne einen Nutzer in einem Schritt in allen Kanälen, in denen du Moderator bist.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![Lizenz: GPL-3.0](https://img.shields.io/badge/lizenz-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -79,7 +80,7 @@ Der Name stammt vom magnetischen Schutzschild (der Magnetosphäre), der die Erde
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/en/promo-small-440x280.png" alt="Magnetosphere im Chrome Web Store installieren" width="300" align="right"></a>
 
 1. **Installieren.** Füge die Erweiterung [aus dem Chrome Web Store](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
-   hinzu. Sie läuft in Chromium-basierten Browsern wie Chrome, Edge und Brave; Firefox wird nicht unterstützt.
+   hinzu. Sie läuft in Chromium-basierten Browsern wie Chrome, Edge und Brave; die Firefox-Version gibt es bei [Firefox-Add-ons](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **Anmelden.** Klicke auf das Magnetosphere-Symbol und dann auf **Mit Kick anmelden**. Die Anmeldung
    findet auf der Seite von Kick selbst statt; die Erweiterung sieht dein Passwort nicht.
 3. **Loslegen.** Klicke auf **Allein starten**; dein eigener Kanal wird automatisch zur Liste hinzugefügt.
@@ -104,6 +105,7 @@ Statt des Links kannst du auch den Code teilen. Wer beitritt, nutzt dieselbe Kan
 Der Einladungscode steht im Link hinter dem `#`-Zeichen; der Browser sendet diesen Teil nicht an den Server,
 sodass der Code nicht in Server- oder Cloudflare-Logs landet. Die Seite übergibt den Code über Chromes
 Funktion `externally_connectable` an die Erweiterung; diese Funktion verlangt keine neue Berechtigung.
+Firefox kennt diese Funktion nicht; dort übergibt ein kleines Skript, das nur auf der Einladungsseite läuft, den Code an die Erweiterung.
 
 <br clear="right">
 

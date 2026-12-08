@@ -8,6 +8,7 @@
 Ban seorang pengguna di semua channel yang kamu moderasi dalam satu langkah.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbbjooackbcfeeoolkfpmdbkomjiflh?label=Chrome%20Web%20Store&style=flat-square&color=5eead4)](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox-Add--ons-5eead4?style=flat-square&logo=firefoxbrowser&logoColor=white)](https://addons.mozilla.org/firefox/addon/magnetosphere/)
 [![Lisensi: GPL-3.0](https://img.shields.io/badge/lisensi-GPL--3.0-38bdf8?style=flat-square)](LICENSE)
 ![Manifest V3](https://img.shields.io/badge/chrome-Manifest%20V3-5eead4?style=flat-square)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38bdf8?style=flat-square)
@@ -79,7 +80,7 @@ Namanya diambil dari perisai magnetik (magnetosfer) yang melindungi Bumi dari an
 <a href="https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh"><img src="store/en/promo-small-440x280.png" alt="Pasang Magnetosphere dari Chrome Web Store" width="300" align="right"></a>
 
 1. **Pasang.** Tambahkan ekstensi dari [Chrome Web Store](https://chromewebstore.google.com/detail/magnetosphere/kjbbjooackbcfeeoolkfpmdbkomjiflh).
-   Berjalan di browser berbasis Chromium seperti Chrome, Edge, dan Brave; Firefox tidak didukung.
+   Berjalan di browser berbasis Chromium seperti Chrome, Edge, dan Brave; versi Firefox tersedia di [Add-ons Firefox](https://addons.mozilla.org/firefox/addon/magnetosphere/).
 2. **Masuk.** Klik ikon Magnetosphere dan tekan **Masuk dengan Kick**. Proses masuk berlangsung di halaman
    Kick sendiri; ekstensi tidak pernah melihat kata sandimu.
 3. **Mulai.** Tekan **Mulai sendiri**; channelmu otomatis ditambahkan ke daftar. Kalau kamu diundang ke
@@ -104,6 +105,7 @@ daftar channel dan daftar ban yang sama.
 Kode undangan ada di bagian tautan setelah tanda `#`; browser tidak mengirim bagian ini ke server, sehingga kode
 tidak masuk ke log server atau Cloudflare. Halaman menyerahkan kode ke ekstensi lewat fitur `externally_connectable`
 milik Chrome; fitur ini tidak meminta izin baru.
+Firefox tidak punya fitur ini, jadi di sana kode diserahkan ke ekstensi oleh skrip kecil yang hanya berjalan di halaman undangan.
 
 <br clear="right">
 
