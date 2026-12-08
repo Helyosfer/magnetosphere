@@ -99,7 +99,7 @@ O nome vem do escudo magnético (a magnetosfera) que protege a Terra do vento so
 Para montar uma equipe, clique em **Copiar link de convite** na aba **Equipe** e envie o link aos seus
 mods. Quem abrir instala a extensão, clica em **Entrar na equipe** na página e, no painel, vê o nome e o dono
 da equipe e confirma. Se o link for aberto no celular ou em um navegador que não seja o Chrome nem o Firefox, a página
-orienta a abri-lo no Chrome do computador. Em vez do link, você também pode compartilhar o código. Quem
+orienta a abri-lo no Chrome ou no Firefox do computador. Em vez do link, você também pode compartilhar o código. Quem
 entra usa a mesma lista de canais e a mesma lista de bans.
 
 O código de convite fica na parte do link depois do `#`; o navegador não envia essa parte ao servidor, então

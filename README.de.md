@@ -99,7 +99,7 @@ Der Name stammt vom magnetischen Schutzschild (der Magnetosphäre), der die Erde
 Wenn du ein Team aufbauen möchtest, klicke im Tab **Team** auf **Einladungslink kopieren** und schicke den Link
 an deine Mods. Wer ihn öffnet, installiert die Erweiterung, klickt auf der Seite auf **Team beitreten** und
 bestätigt im Panel, nachdem er Namen und Besitzer des Teams gesehen hat. Wird der Link auf dem Handy oder in
-einem anderen Browser als Chrome oder Firefox geöffnet, weist die Seite darauf hin, ihn in Chrome auf dem Computer zu öffnen.
+einem anderen Browser als Chrome oder Firefox geöffnet, weist die Seite darauf hin, ihn in Chrome oder Firefox auf dem Computer zu öffnen.
 Statt des Links kannst du auch den Code teilen. Wer beitritt, nutzt dieselbe Kanalliste und dieselbe Bannliste.
 
 Der Einladungscode steht im Link hinter dem `#`-Zeichen; der Browser sendet diesen Teil nicht an den Server,

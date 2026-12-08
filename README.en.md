@@ -99,7 +99,7 @@ The name comes from the magnetic shield (the magnetosphere) that protects the Ea
 To build a team, press **Copy invite link** in the **Team** tab and send the link to your mods. The person
 who opens it installs the extension, presses **Join team** on the page, and sees the team's name and owner in
 the panel before confirming. If the link is opened on a phone or in a browser other than Chrome or Firefox, the page tells them
-to open it in Chrome on a computer. You can share the code instead of the link. People who join use the same
+to open it in Chrome or Firefox on a computer. You can share the code instead of the link. People who join use the same
 channel list and ban list.
 
 The invite code is the part of the link after the `#` sign; the browser does not send that part to the

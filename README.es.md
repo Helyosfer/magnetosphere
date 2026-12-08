@@ -99,7 +99,7 @@ Su nombre viene del escudo magnético que protege la Tierra del viento solar (la
 Si quieres armar un equipo, pulsa **Copiar enlace de invitación** en la pestaña **Equipo** y envía el enlace a
 tus mods. Quien lo abre instala la extensión, pulsa **Unirse al equipo** en la página, ve en el panel el
 nombre y el dueño del equipo y da su confirmación. Si el enlace se abre en el teléfono o en un navegador que no
-es Chrome ni Firefox, la página indica que hay que abrirlo en Chrome en el ordenador. En lugar del enlace también puedes
+es Chrome ni Firefox, la página indica que hay que abrirlo en Chrome o Firefox en el ordenador. En lugar del enlace también puedes
 compartir el código. Quienes se unen usan la misma lista de canales y la misma lista de baneos.
 
 El código de invitación está en la parte del enlace después del `#`; el navegador no envía esa parte al

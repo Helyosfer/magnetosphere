@@ -99,7 +99,7 @@ Namanya diambil dari perisai magnetik (magnetosfer) yang melindungi Bumi dari an
 Untuk membuat tim, tekan **Salin tautan undangan** di tab **Tim** dan kirim tautannya ke para mod-mu. Orang yang
 membukanya memasang ekstensi, menekan **Gabung ke tim** di halaman itu, lalu melihat nama dan pemilik tim di panel
 dan menyetujuinya. Kalau tautan dibuka di ponsel atau browser selain Chrome atau Firefox, halaman akan meminta untuk
-membukanya di Chrome di komputer. Kamu juga bisa membagikan kodenya, bukan tautannya. Anggota yang bergabung memakai
+membukanya di Chrome atau Firefox di komputer. Kamu juga bisa membagikan kodenya, bukan tautannya. Anggota yang bergabung memakai
 daftar channel dan daftar ban yang sama.
 
 Kode undangan ada di bagian tautan setelah tanda `#`; browser tidak mengirim bagian ini ke server, sehingga kode

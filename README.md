@@ -98,8 +98,8 @@ Adını, Dünya'yı güneş rüzgârına karşı koruyan manyetik kalkandan (man
 
 Ekip kurmak istersen **Ekip** sekmesinde **Davet bağlantısını kopyala**'ya bas ve bağlantıyı modlarına
 gönder. Açan kişi eklentiyi kurar, sayfadaki **Ekibe katıl**'a basar ve panelde ekibin adını ve sahibini görüp
-onay verir. Bağlantı telefonda ya da Chrome ve Firefox dışında bir tarayıcıda açılırsa sayfa onu bilgisayardaki Chrome'da
-açmayı söyler. Bağlantı yerine kodu da paylaşabilirsin. Katılanlar aynı kanal listesini ve ban listesini kullanır.
+onay verir. Bağlantı telefonda ya da Chrome ve Firefox dışında bir tarayıcıda açılırsa sayfa onu bilgisayardaki Chrome ya da
+Firefox'ta açmayı söyler. Bağlantı yerine kodu da paylaşabilirsin. Katılanlar aynı kanal listesini ve ban listesini kullanır.
 
 Davet kodu bağlantının `#` işaretinden sonraki kısmındadır; tarayıcı bu kısmı sunucuya göndermez, kod
 sunucu ya da Cloudflare günlüklerine düşmez. Sayfa kodu eklentiye Chrome'un `externally_connectable`

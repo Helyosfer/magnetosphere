@@ -99,7 +99,7 @@ Son nom vient du bouclier magnétique (la magnétosphère) qui protège la Terre
 Pour monter une équipe, clique sur **Copier le lien d'invitation** dans l'onglet **Équipe** et envoie le lien à tes
 modos. La personne qui l'ouvre installe l'extension, clique sur **Rejoindre l'équipe** sur la page, puis voit le nom de l'équipe et
 son propriétaire dans le panneau et confirme. Si le lien s'ouvre sur un téléphone ou dans un navigateur autre que Chrome ou Firefox, la page
-demande de l'ouvrir dans Chrome sur un ordinateur. Tu peux aussi partager le code au lieu du lien. Les personnes qui rejoignent utilisent la même liste de chaînes et la même liste de bans.
+demande de l'ouvrir dans Chrome ou Firefox sur un ordinateur. Tu peux aussi partager le code au lieu du lien. Les personnes qui rejoignent utilisent la même liste de chaînes et la même liste de bans.
 
 Le code d'invitation se trouve dans la partie du lien après le `#` ; le navigateur n'envoie pas cette partie au serveur, donc le code
 n'apparaît pas dans les journaux du serveur ni de Cloudflare. La page transmet le code à l'extension grâce à la
