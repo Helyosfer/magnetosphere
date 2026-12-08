@@ -98,13 +98,13 @@ Adını, Dünya'yı güneş rüzgârına karşı koruyan manyetik kalkandan (man
 
 Ekip kurmak istersen **Ekip** sekmesinde **Davet bağlantısını kopyala**'ya bas ve bağlantıyı modlarına
 gönder. Açan kişi eklentiyi kurar, sayfadaki **Ekibe katıl**'a basar ve panelde ekibin adını ve sahibini görüp
-onay verir. Bağlantı telefonda ya da Chrome dışı bir tarayıcıda açılırsa sayfa onu bilgisayardaki Chrome'da
+onay verir. Bağlantı telefonda ya da Chrome ve Firefox dışında bir tarayıcıda açılırsa sayfa onu bilgisayardaki Chrome'da
 açmayı söyler. Bağlantı yerine kodu da paylaşabilirsin. Katılanlar aynı kanal listesini ve ban listesini kullanır.
 
 Davet kodu bağlantının `#` işaretinden sonraki kısmındadır; tarayıcı bu kısmı sunucuya göndermez, kod
 sunucu ya da Cloudflare günlüklerine düşmez. Sayfa kodu eklentiye Chrome'un `externally_connectable`
 özelliğiyle verir; bu özellik yeni bir izin istemez.
-Firefox'ta bu özellik olmadığı için kodu, yalnızca davet sayfasında çalışan küçük bir betik eklentiye iletir.
+Firefox'ta bu özellik olmadığı için kodu, yalnızca davet sayfasında çalışan küçük bir betik eklentiye iletir. Firefox'ta sayfadaki kurulum düğmesi Firefox Eklentileri'ne gider.
 
 <br clear="right">
 
@@ -504,6 +504,22 @@ Mağaza sayfasının metni [`store/aciklama.md`](store/aciklama.md) içindedir. 
 | Küçük tanıtım kutusu | [`tanitim-kucuk-440x280.png`](store/tanitim-kucuk-440x280.png) | 440×280 |
 | Büyük tanıtım kutusu | [`tanitim-buyuk-1400x560.png`](store/tanitim-buyuk-1400x560.png) | 1400×560 |
 | Simge | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Firefox Eklentileri
+
+```bash
+python tools/paketle.py --firefox
+```
+
+`dist/magnetosphere-<sürüm>-firefox.zip` dosyasını üretir. Dosyalar olduğu gibi kopyalanır; derleme ya da
+küçültme yoktur. Betik Firefox manifest'ini yazar (`background.scripts`, kalıcı eklenti kimliği
+`magnetosphere@helyosfer.me`, veri toplama beyanı), Firefox'ta olmayan `externally_connectable` yerine davet
+sayfası köprüsünü ([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) ekler ve `background.js`'teki
+`importScripts` satırını çıkarır. Sunucunun Firefox'tan dönen girişi kabul etmesi için eklenti kimliğinin SHA-1
+özeti `ALLOWED_EXTENSION_IDS`'e yazılır ([`server/.env.example`](server/.env.example)).
+
+Mağaza metni, inceleyici notları ve kaynak kodu yükleme adımları [`store/firefox/amo.md`](store/firefox/amo.md)
+içindedir.
 
 ## Yol haritası
 

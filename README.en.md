@@ -98,14 +98,14 @@ The name comes from the magnetic shield (the magnetosphere) that protects the Ea
 
 To build a team, press **Copy invite link** in the **Team** tab and send the link to your mods. The person
 who opens it installs the extension, presses **Join team** on the page, and sees the team's name and owner in
-the panel before confirming. If the link is opened on a phone or in a non-Chrome browser, the page tells them
+the panel before confirming. If the link is opened on a phone or in a browser other than Chrome or Firefox, the page tells them
 to open it in Chrome on a computer. You can share the code instead of the link. People who join use the same
 channel list and ban list.
 
 The invite code is the part of the link after the `#` sign; the browser does not send that part to the
 server, so the code never ends up in server or Cloudflare logs. The page hands the code to the extension
 through Chrome's `externally_connectable` feature, which does not ask for any new permission.
-Firefox has no such feature, so there a small script that runs only on the invite page passes the code to the extension.
+Firefox has no such feature, so there a small script that runs only on the invite page passes the code to the extension. In Firefox, the page's install button leads to Firefox Add-ons.
 
 <br clear="right">
 
@@ -519,6 +519,22 @@ The text of the store page is in [`store/aciklama.md`](store/aciklama.md). The i
 | Small promo tile | [`promo-small-440x280.png`](store/en/promo-small-440x280.png) | 440×280 |
 | Marquee promo tile | [`promo-marquee-1400x560.png`](store/en/promo-marquee-1400x560.png) | 1400×560 |
 | Icon | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Firefox Add-ons
+
+```bash
+python tools/paketle.py --firefox
+```
+
+Produces the `dist/magnetosphere-<version>-firefox.zip` file. Files are copied as they are; there is no build
+or minification step. The script writes the Firefox manifest (`background.scripts`, the permanent add-on ID
+`magnetosphere@helyosfer.me`, the data collection declaration), adds the invite page bridge
+([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) in place of `externally_connectable`, which
+Firefox lacks, and removes the `importScripts` line from `background.js`. For the server to accept sign-ins
+returning to Firefox, the SHA-1 hash of the add-on ID goes into `ALLOWED_EXTENSION_IDS`
+([`server/.env.example`](server/.env.example)).
+
+The store text, reviewer notes and source code upload steps are in [`store/firefox/amo.md`](store/firefox/amo.md).
 
 ## Roadmap
 

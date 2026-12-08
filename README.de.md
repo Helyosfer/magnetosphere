@@ -99,13 +99,13 @@ Der Name stammt vom magnetischen Schutzschild (der Magnetosphäre), der die Erde
 Wenn du ein Team aufbauen möchtest, klicke im Tab **Team** auf **Einladungslink kopieren** und schicke den Link
 an deine Mods. Wer ihn öffnet, installiert die Erweiterung, klickt auf der Seite auf **Team beitreten** und
 bestätigt im Panel, nachdem er Namen und Besitzer des Teams gesehen hat. Wird der Link auf dem Handy oder in
-einem anderen Browser als Chrome geöffnet, weist die Seite darauf hin, ihn in Chrome auf dem Computer zu öffnen.
+einem anderen Browser als Chrome oder Firefox geöffnet, weist die Seite darauf hin, ihn in Chrome auf dem Computer zu öffnen.
 Statt des Links kannst du auch den Code teilen. Wer beitritt, nutzt dieselbe Kanalliste und dieselbe Bannliste.
 
 Der Einladungscode steht im Link hinter dem `#`-Zeichen; der Browser sendet diesen Teil nicht an den Server,
 sodass der Code nicht in Server- oder Cloudflare-Logs landet. Die Seite übergibt den Code über Chromes
 Funktion `externally_connectable` an die Erweiterung; diese Funktion verlangt keine neue Berechtigung.
-Firefox kennt diese Funktion nicht; dort übergibt ein kleines Skript, das nur auf der Einladungsseite läuft, den Code an die Erweiterung.
+Firefox kennt diese Funktion nicht; dort übergibt ein kleines Skript, das nur auf der Einladungsseite läuft, den Code an die Erweiterung. In Firefox führt der Installieren-Knopf der Seite zu den Firefox-Add-ons.
 
 <br clear="right">
 
@@ -505,6 +505,23 @@ Der Text der Store-Seite steht in [`store/aciklama.md`](store/aciklama.md). Die 
 | Kleine Werbekachel | [`tanitim-kucuk-440x280.png`](store/tanitim-kucuk-440x280.png) | 440×280 |
 | Große Werbekachel | [`tanitim-buyuk-1400x560.png`](store/tanitim-buyuk-1400x560.png) | 1400×560 |
 | Symbol | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Firefox-Add-ons
+
+```bash
+python tools/paketle.py --firefox
+```
+
+Erzeugt die Datei `dist/magnetosphere-<Version>-firefox.zip`. Die Dateien werden unverändert kopiert; es gibt
+keinen Build- oder Minifizierungsschritt. Das Skript schreibt das Firefox-Manifest (`background.scripts`, die
+dauerhafte Add-on-ID `magnetosphere@helyosfer.me`, die Angabe zur Datenerfassung), fügt statt des in Firefox
+fehlenden `externally_connectable` die Brücke für die Einladungsseite
+([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) hinzu und entfernt die `importScripts`-Zeile aus
+`background.js`. Damit der Server Anmeldungen annimmt, die zu Firefox zurückkehren, kommt der SHA-1-Hash der
+Add-on-ID in `ALLOWED_EXTENSION_IDS` ([`server/.env.example`](server/.env.example)).
+
+Store-Text, Hinweise für die Prüfer und die Schritte zum Hochladen des Quellcodes stehen in
+[`store/firefox/amo.md`](store/firefox/amo.md).
 
 ## Roadmap
 

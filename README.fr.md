@@ -98,13 +98,13 @@ Son nom vient du bouclier magnétique (la magnétosphère) qui protège la Terre
 
 Pour monter une équipe, clique sur **Copier le lien d'invitation** dans l'onglet **Équipe** et envoie le lien à tes
 modos. La personne qui l'ouvre installe l'extension, clique sur **Rejoindre l'équipe** sur la page, puis voit le nom de l'équipe et
-son propriétaire dans le panneau et confirme. Si le lien s'ouvre sur un téléphone ou dans un navigateur autre que Chrome, la page
+son propriétaire dans le panneau et confirme. Si le lien s'ouvre sur un téléphone ou dans un navigateur autre que Chrome ou Firefox, la page
 demande de l'ouvrir dans Chrome sur un ordinateur. Tu peux aussi partager le code au lieu du lien. Les personnes qui rejoignent utilisent la même liste de chaînes et la même liste de bans.
 
 Le code d'invitation se trouve dans la partie du lien après le `#` ; le navigateur n'envoie pas cette partie au serveur, donc le code
 n'apparaît pas dans les journaux du serveur ni de Cloudflare. La page transmet le code à l'extension grâce à la
 fonctionnalité `externally_connectable` de Chrome ; elle ne demande aucune nouvelle permission.
-Firefox n'a pas cette fonctionnalité ; un petit script qui ne s'exécute que sur la page d'invitation y transmet le code à l'extension.
+Firefox n'a pas cette fonctionnalité ; un petit script qui ne s'exécute que sur la page d'invitation y transmet le code à l'extension. Dans Firefox, le bouton d'installation de la page mène aux modules Firefox.
 
 <br clear="right">
 
@@ -503,6 +503,23 @@ Le texte de la page du store se trouve dans [`store/aciklama.md`](store/aciklama
 | Petite vignette promotionnelle | [`tanitim-kucuk-440x280.png`](store/tanitim-kucuk-440x280.png) | 440×280 |
 | Grande vignette promotionnelle | [`tanitim-buyuk-1400x560.png`](store/tanitim-buyuk-1400x560.png) | 1400×560 |
 | Icône | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Modules Firefox
+
+```bash
+python tools/paketle.py --firefox
+```
+
+Produit le fichier `dist/magnetosphere-<version>-firefox.zip`. Les fichiers sont copiés tels quels ; il n'y a
+ni compilation ni minification. Le script écrit le manifeste Firefox (`background.scripts`, l'identifiant
+permanent du module `magnetosphere@helyosfer.me`, la déclaration de collecte de données), ajoute le pont de la
+page d'invitation ([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) à la place de
+`externally_connectable`, absent de Firefox, et retire la ligne `importScripts` de `background.js`. Pour que le
+serveur accepte les connexions qui reviennent vers Firefox, l'empreinte SHA-1 de l'identifiant du module va
+dans `ALLOWED_EXTENSION_IDS` ([`server/.env.example`](server/.env.example)).
+
+Le texte de la boutique, les notes pour la vérification et les étapes d'envoi du code source sont dans
+[`store/firefox/amo.md`](store/firefox/amo.md).
 
 ## Feuille de route
 

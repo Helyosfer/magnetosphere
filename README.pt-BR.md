@@ -98,14 +98,14 @@ O nome vem do escudo magnético (a magnetosfera) que protege a Terra do vento so
 
 Para montar uma equipe, clique em **Copiar link de convite** na aba **Equipe** e envie o link aos seus
 mods. Quem abrir instala a extensão, clica em **Entrar na equipe** na página e, no painel, vê o nome e o dono
-da equipe e confirma. Se o link for aberto no celular ou em um navegador que não seja o Chrome, a página
+da equipe e confirma. Se o link for aberto no celular ou em um navegador que não seja o Chrome nem o Firefox, a página
 orienta a abri-lo no Chrome do computador. Em vez do link, você também pode compartilhar o código. Quem
 entra usa a mesma lista de canais e a mesma lista de bans.
 
 O código de convite fica na parte do link depois do `#`; o navegador não envia essa parte ao servidor, então
 o código não vai parar nos logs do servidor nem do Cloudflare. A página entrega o código à extensão pelo
 recurso `externally_connectable` do Chrome, que não pede nenhuma permissão nova.
-O Firefox não tem esse recurso; nele, um pequeno script que roda só na página de convite passa o código para a extensão.
+O Firefox não tem esse recurso; nele, um pequeno script que roda só na página de convite passa o código para a extensão. No Firefox, o botão de instalação da página leva aos Complementos do Firefox.
 
 <br clear="right">
 
@@ -537,6 +537,23 @@ O texto da página da loja está em [`store/aciklama.md`](store/aciklama.md). As
 | Tile promocional pequeno | [`promo-small-440x280.png`](store/pt/promo-small-440x280.png) | 440×280 |
 | Tile promocional grande | [`promo-marquee-1400x560.png`](store/pt/promo-marquee-1400x560.png) | 1400×560 |
 | Ícone | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Complementos do Firefox
+
+```bash
+python tools/paketle.py --firefox
+```
+
+Gera o arquivo `dist/magnetosphere-<versão>-firefox.zip`. Os arquivos são copiados como estão; não há etapa de
+build nem de minificação. O script escreve o manifesto do Firefox (`background.scripts`, o ID permanente do
+complemento `magnetosphere@helyosfer.me`, a declaração de coleta de dados), adiciona a ponte da página de convite
+([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) no lugar do `externally_connectable`, que o Firefox
+não tem, e remove a linha `importScripts` do `background.js`. Para o servidor aceitar logins que voltam ao
+Firefox, o hash SHA-1 do ID do complemento vai em `ALLOWED_EXTENSION_IDS`
+([`server/.env.example`](server/.env.example)).
+
+O texto da loja, as notas para a revisão e os passos para enviar o código-fonte estão em
+[`store/firefox/amo.md`](store/firefox/amo.md).
 
 ## Roteiro
 

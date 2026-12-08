@@ -98,14 +98,14 @@ Namanya diambil dari perisai magnetik (magnetosfer) yang melindungi Bumi dari an
 
 Untuk membuat tim, tekan **Salin tautan undangan** di tab **Tim** dan kirim tautannya ke para mod-mu. Orang yang
 membukanya memasang ekstensi, menekan **Gabung ke tim** di halaman itu, lalu melihat nama dan pemilik tim di panel
-dan menyetujuinya. Kalau tautan dibuka di ponsel atau browser selain Chrome, halaman akan meminta untuk
+dan menyetujuinya. Kalau tautan dibuka di ponsel atau browser selain Chrome atau Firefox, halaman akan meminta untuk
 membukanya di Chrome di komputer. Kamu juga bisa membagikan kodenya, bukan tautannya. Anggota yang bergabung memakai
 daftar channel dan daftar ban yang sama.
 
 Kode undangan ada di bagian tautan setelah tanda `#`; browser tidak mengirim bagian ini ke server, sehingga kode
 tidak masuk ke log server atau Cloudflare. Halaman menyerahkan kode ke ekstensi lewat fitur `externally_connectable`
 milik Chrome; fitur ini tidak meminta izin baru.
-Firefox tidak punya fitur ini, jadi di sana kode diserahkan ke ekstensi oleh skrip kecil yang hanya berjalan di halaman undangan.
+Firefox tidak punya fitur ini, jadi di sana kode diserahkan ke ekstensi oleh skrip kecil yang hanya berjalan di halaman undangan. Di Firefox, tombol pasang di halaman mengarah ke Add-ons Firefox.
 
 <br clear="right">
 
@@ -505,6 +505,23 @@ Teks halaman store ada di [`store/aciklama.md`](store/aciklama.md). Gambar:
 | Kotak promo kecil | [`tanitim-kucuk-440x280.png`](store/tanitim-kucuk-440x280.png) | 440×280 |
 | Kotak promo besar | [`tanitim-buyuk-1400x560.png`](store/tanitim-buyuk-1400x560.png) | 1400×560 |
 | Ikon | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Add-ons Firefox
+
+```bash
+python tools/paketle.py --firefox
+```
+
+Menghasilkan berkas `dist/magnetosphere-<versi>-firefox.zip`. Berkas disalin apa adanya; tidak ada langkah
+build atau minifikasi. Skrip menulis manifest Firefox (`background.scripts`, ID add-on permanen
+`magnetosphere@helyosfer.me`, pernyataan pengumpulan data), menambahkan jembatan halaman undangan
+([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) sebagai pengganti `externally_connectable` yang
+tidak ada di Firefox, dan menghapus baris `importScripts` dari `background.js`. Agar server menerima login yang
+kembali ke Firefox, hash SHA-1 dari ID add-on dimasukkan ke `ALLOWED_EXTENSION_IDS`
+([`server/.env.example`](server/.env.example)).
+
+Teks toko, catatan untuk peninjau, dan langkah mengunggah kode sumber ada di
+[`store/firefox/amo.md`](store/firefox/amo.md).
 
 ## Peta jalan
 

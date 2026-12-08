@@ -99,13 +99,13 @@ Su nombre viene del escudo magnético que protege la Tierra del viento solar (la
 Si quieres armar un equipo, pulsa **Copiar enlace de invitación** en la pestaña **Equipo** y envía el enlace a
 tus mods. Quien lo abre instala la extensión, pulsa **Unirse al equipo** en la página, ve en el panel el
 nombre y el dueño del equipo y da su confirmación. Si el enlace se abre en el teléfono o en un navegador que no
-es Chrome, la página indica que hay que abrirlo en Chrome en el ordenador. En lugar del enlace también puedes
+es Chrome ni Firefox, la página indica que hay que abrirlo en Chrome en el ordenador. En lugar del enlace también puedes
 compartir el código. Quienes se unen usan la misma lista de canales y la misma lista de baneos.
 
 El código de invitación está en la parte del enlace después del `#`; el navegador no envía esa parte al
 servidor, así que el código no llega a los registros del servidor ni de Cloudflare. La página entrega el código
 a la extensión mediante `externally_connectable` de Chrome; esta función no pide ningún permiso nuevo.
-Firefox no tiene esta función, así que allí un pequeño script que solo se ejecuta en la página de invitación pasa el código a la extensión.
+Firefox no tiene esta función, así que allí un pequeño script que solo se ejecuta en la página de invitación pasa el código a la extensión. En Firefox, el botón de instalación de la página lleva a Complementos de Firefox.
 
 <br clear="right">
 
@@ -529,6 +529,23 @@ El texto de la página de la tienda está en [`store/aciklama.md`](store/aciklam
 | Mosaico promocional pequeño | [`promo-small-440x280.png`](store/es/promo-small-440x280.png) | 440×280 |
 | Mosaico promocional grande | [`promo-marquee-1400x560.png`](store/es/promo-marquee-1400x560.png) | 1400×560 |
 | Icono | [`extension/icons/icon128.png`](extension/icons/icon128.png) | 128×128 |
+
+### Complementos de Firefox
+
+```bash
+python tools/paketle.py --firefox
+```
+
+Genera el archivo `dist/magnetosphere-<versión>-firefox.zip`. Los archivos se copian tal cual; no hay paso de
+compilación ni de minificación. El script escribe el manifiesto de Firefox (`background.scripts`, el ID
+permanente del complemento `magnetosphere@helyosfer.me`, la declaración de recogida de datos), añade el puente
+de la página de invitación ([`extension/davet-koprusu.js`](extension/davet-koprusu.js)) en lugar de
+`externally_connectable`, que Firefox no tiene, y quita la línea `importScripts` de `background.js`. Para que el
+servidor acepte los inicios de sesión que vuelven a Firefox, el hash SHA-1 del ID del complemento va en
+`ALLOWED_EXTENSION_IDS` ([`server/.env.example`](server/.env.example)).
+
+El texto de la tienda, las notas para la revisión y los pasos para subir el código fuente están en
+[`store/firefox/amo.md`](store/firefox/amo.md).
 
 ## Hoja de ruta
 
