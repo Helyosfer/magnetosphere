@@ -97,7 +97,6 @@ A ban whose removal was cut short on a channel by Kick's rate limit now stays on
 Also in this version:
 - Retrying an incomplete unban is available to the moderator who placed the ban and to team admins.
 - Interrupted bans and unbans now resume after a server restart instead of getting stuck.
-- When a channel hits its limit, the remaining capacity is shared fairly between teams.
 - Security and stability improvements in the extension and on the server.
 ```
 
