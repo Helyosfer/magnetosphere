@@ -88,3 +88,19 @@ Build instructions: requires only Python 3.10+ (standard library, no dependencie
 python3 tools/paketle.py --firefox
 The package is written to dist/magnetosphere-0.22.1-firefox.zip. The script copies the files in extension/ unchanged, writes the Firefox manifest, leaves out the development-only Kick page scripts and removes the importScripts line from background.js. No minifier, bundler or template engine is used.
 ```
+
+## 0.22.2 sürüm notları (Release notes)
+
+```text
+A ban whose removal was cut short on a channel by Kick's rate limit now stays on the List marked "Unban incomplete" and can be retried with one click, instead of showing as removed in History. Only the team owner can delete the history.
+```
+
+## 0.22.2 inceleyici notu (Notes to Reviewer)
+
+```text
+Changes since 0.22.1: panel logic only (panel.js, i18n.js, notes.js). Bans whose removal failed on a channel for a temporary reason are shown on the List with a "Retry unban" button that calls the existing retry endpoint on our server; the "Delete history" button is shown only to the team owner. No new permissions, no new content scripts, no new data collection.
+
+Build instructions: requires only Python 3.10+ (standard library, no dependencies). Unzip the source archive, then from its root run:
+python3 tools/paketle.py --firefox
+The package is written to dist/magnetosphere-0.22.2-firefox.zip.
+```
