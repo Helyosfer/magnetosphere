@@ -11,7 +11,7 @@ Güvenlik düzeltmeleri yalnızca en son sürüme yapılır.
 
 | Bileşen | Desteklenen | Desteklenmeyen |
 |---|---|---|
-| Tarayıcı uzantısı (`extension/`) | Chrome Web Store'daki en son sürüm (şu an 0.15.x) | Daha eski sürümler |
+| Tarayıcı uzantısı (`extension/`) | Chrome Web Store ve Firefox Eklentileri'ndeki en son sürüm (şu an 0.22.x) | Daha eski sürümler |
 | Sunucu (`server/`) | `main` dalının son hâli | Eski commitler ve değiştirilmiş kopyalar |
 | Resmî sunucu | `https://magnetosphere.helyosfer.me` | — |
 
@@ -50,7 +50,7 @@ Süreç boyunca seni bilgilendiririz. Bir düzeltme gecikecekse nedenini söyler
 
 - `server/`: Python sunucusu (API, OAuth/PKCE akışı, oturum yönetimi, roller, ekip yalıtımı, sıra işleme).
 - `server/web/`: davet sayfası.
-- `extension/`: Chrome uzantısı (panel, service worker, sağ tık menüsü, sunucu adresi denetimi).
+- `extension/`: Chrome ve Firefox uzantısı (panel, service worker, sağ tık menüsü, sunucu adresi denetimi, Firefox davet köprüsü).
 - `tools/sifreleme_dogrula.py`: şifreleme doğrulama aracı.
 - `https://magnetosphere.helyosfer.me` resmî sunucusu: aşağıdaki test kurallarına uyulması şartıyla.
 
@@ -121,7 +121,7 @@ Security fixes are released only for the latest version.
 
 | Component | Supported | Not supported |
 |---|---|---|
-| Browser extension (`extension/`) | Latest version on the Chrome Web Store (currently 0.15.x) | Older versions |
+| Browser extension (`extension/`) | Latest version on the Chrome Web Store and Firefox Add-ons (currently 0.22.x) | Older versions |
 | Server (`server/`) | Latest `main` branch | Older commits and modified forks |
 | Official server | `https://magnetosphere.helyosfer.me` | — |
 
@@ -159,7 +159,7 @@ We will keep you informed throughout and explain any delay.
 
 - `server/`: Python server (API, OAuth/PKCE flow, session handling, roles, team isolation, queue processing).
 - `server/web/`: invite page.
-- `extension/`: Chrome extension (panel, service worker, context menu, server URL checks).
+- `extension/`: Chrome and Firefox extension (panel, service worker, context menu, server URL checks, Firefox invite bridge).
 - `tools/sifreleme_dogrula.py`: encryption verification tool.
 - The official server at `https://magnetosphere.helyosfer.me`, subject to the testing rules below.
 

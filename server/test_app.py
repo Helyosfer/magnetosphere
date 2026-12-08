@@ -889,6 +889,224 @@ class CrossBanTest(unittest.TestCase):
         self.assertIn((103, 97), BANNED)
         BANNED.difference_update({b for b in BANNED if b[0] == 103})
 
+    def test_guvenlik_denetim_0222(self):
+        """0.22.2 denetiminin düzeltmeleri: yarım kaldırmada yetki, yeniden kaldırma, Content-Length, yarım işler,
+        abonelik sınırı dışındaki kanalın verisi."""
+        sahip, yonetici, mod = (self.login(i) for i in (103, 104, 105))
+        tid = call(self.base, "POST", "/teams", sahip, {"name": "Denetim 0.22.2"})[1]["id"]
+        code = call(self.base, "GET", f"/teams/{tid}", sahip)[1]["invite_code"]
+        for token in (yonetici, mod):
+            call(self.base, "POST", "/teams/join", token, {"invite_code": code})
+        call(self.base, "POST", f"/teams/{tid}/members/104/role", sahip, {"role": "admin"})
+        active = lambda: [b["id"] for b in call(self.base, "GET", f"/teams/{tid}/bans", sahip)[1]["bans"]]
+
+        # Yarım kalan kaldırmayı moderatör adla (POST /unbans) da yeniden deneyemez: "Tekrar dene" ile aynı yetki.
+        # Denemesi Kick'e gitmez; kayıt "yetkin yok" yanıtıyla Geçmiş'e düşmez, Liste'de kalır.
+        ban = call(self.base, "POST", f"/teams/{tid}/bans", sahip, {"username": "trol"})[1]
+        try:
+            THROTTLE["unban"] = 2
+            call(self.base, "DELETE", f"/teams/{tid}/bans/{ban['id']}", sahip)
+        finally:
+            THROTTLE["unban"] = 0
+        self.assertEqual(call(self.base, "POST", f"/teams/{tid}/unbans", mod, {"username": "trol"})[0], 403)
+        self.assertEqual(active(), [ban["id"]])
+        listed = call(self.base, "GET", f"/teams/{tid}/bans", sahip)[1]["bans"][0]
+        self.assertTrue(listed["stalled"])
+        self.assertTrue(listed["results"][0]["detail"].startswith("429:"))
+        self.assertIn((103, 99), BANNED)
+        # Kaldırılmış (yarım da olsa) kayıt DELETE ile yeniden kaldırılmaz; kaldıran ve zamanı değişmez.
+        db = sqlite3.connect(app.CFG["db"])
+        revoked = lambda: db.execute("SELECT revoked_by, revoked_at FROM bans WHERE id = ?", (ban["id"],)).fetchone()
+        before = revoked()
+        self.assertEqual(call(self.base, "DELETE", f"/teams/{tid}/bans/{ban['id']}", yonetici)[0], 400)
+        self.assertEqual(revoked(), before)
+        # Yönetici adla yeniden denediğinde eski kayıt tamamlanır, yeni kayıt açılmaz.
+        status, done, _ = call(self.base, "POST", f"/teams/{tid}/unbans", yonetici, {"username": "trol"})
+        self.assertEqual((status, done["id"], done["stalled"], [r["status"] for r in done["results"]]),
+                         (200, ban["id"], False, ["unbanned"]))
+        self.assertNotIn((103, 99), BANNED)
+        self.assertEqual(active(), [])
+
+        # Content-Length'te ASCII olmayan rakam ("²"): hata dökümü yerine 400.
+        host, port = urllib.parse.urlsplit(self.base).netloc.split(":")
+        for verb, path in (("GET", "/health"), ("POST", "/kick/webhook")):
+            with socket.create_connection((host, int(port)), timeout=5) as s:
+                s.sendall(f"{verb} {path} HTTP/1.1\r\nHost: x\r\nContent-Length: \xb2\r\n\r\n".encode("latin-1"))
+                self.assertIn(b" 400 ", s.recv(4096).split(b"\r\n")[0])
+        self.assertEqual(app.body_length("12"), 12)
+        self.assertEqual(app.body_length("+1"), -1)
+
+        # Sunucu kapanırken "working" kalan otomatik çapraz ban işi açılışta sıraya döner.
+        db.execute("INSERT INTO autoban_jobs (team_id, event_id, broadcaster_id, target_id, target_name, reason, "
+                   "created_at, status) VALUES (?, 'denetim-yarim', 103, 99, 'trol', '', ?, 'working')",
+                   (tid, int(time.time())))
+        db.commit()
+        app.recover_interrupted()
+        self.assertEqual(db.execute("SELECT status FROM autoban_jobs WHERE event_id = 'denetim-yarim'").fetchone()[0],
+                         "pending")
+        db.execute("DELETE FROM autoban_jobs WHERE event_id = 'denetim-yarim'")
+
+        # Abonelik sınırına sığmayan kanal hâlâ bir ekiptedir: temizlik verisini silmez. Hiçbir ekipte olmayan
+        # kanalın verisi silinir.
+        for event_id, channel in (("denetim-ekipte", 103), ("denetim-disarida", 987654)):
+            db.execute("INSERT INTO channel_bans (event_id, broadcaster_id, user_id, username, reason, created_at) "
+                       "VALUES (?,?,99,'trol','',?)", (event_id, channel, int(time.time())))
+        db.commit()
+        limit = app.MAX_CHAT_SUBSCRIPTIONS
+        try:
+            app.MAX_CHAT_SUBSCRIPTIONS = 0
+            pruner = app.connect()
+            self.assertEqual(app.collect_channels(pruner), set())
+            app.prune_events(pruner)
+            pruner.close()
+        finally:
+            app.MAX_CHAT_SUBSCRIPTIONS = limit
+        left = [r[0] for r in db.execute("SELECT event_id FROM channel_bans WHERE event_id LIKE 'denetim-%'")]
+        self.assertEqual(left, ["denetim-ekipte"])
+        db.execute("DELETE FROM channel_bans WHERE event_id LIKE 'denetim-%'")
+        db.commit()
+        db.close()
+
+    def test_guvenlik_denetim_0222_sertlestirme(self):
+        """0.22.2 denetiminin sertleştirmeleri: giriş tablosu, oturumsuz gövde, adres başına istek, yönlendirme,
+        sıra tekilleştirme, abonelik payı, eklenti kimliği kısıtı, karma grubunun bölünmesi."""
+        app.LOGIN_HITS.clear()
+        db = sqlite3.connect(app.CFG["db"])
+        login = lambda: call(self.base, "GET", "/auth/login?redirect=" + urllib.parse.quote(REDIRECT))[0]
+
+        # Bekleyen giriş tablosu dolunca giriş reddedilmez; en eski istek atılır.
+        limit, now = app.MAX_OAUTH_STATES, int(time.time())
+        try:
+            app.MAX_OAUTH_STATES = 3
+            db.execute("DELETE FROM oauth_states")
+            db.executemany("INSERT INTO oauth_states VALUES (?,?,?,?)",
+                           [(f"dolu-{i}", "v", REDIRECT, now - 30 + i) for i in range(3)])
+            db.commit()
+            self.assertEqual(login(), 302)
+            states = [r[0] for r in db.execute("SELECT state FROM oauth_states ORDER BY created_at")]
+            self.assertEqual((len(states), states[:2]), (3, ["dolu-1", "dolu-2"]))
+        finally:
+            app.MAX_OAUTH_STATES = limit
+            db.execute("DELETE FROM oauth_states")
+            db.commit()
+
+        # Oturumsuz uç gövde beklemez: gövdesini hiç yollamayan istek hemen 400 alır.
+        host, port = urllib.parse.urlsplit(self.base).netloc.split(":")
+        with socket.create_connection((host, int(port)), timeout=3) as s:
+            s.sendall(b"GET /health HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\n")
+            self.assertIn(b" 400 ", s.recv(4096).split(b"\r\n")[0])
+
+        # Bir adresin aynı anda süren istekleri sınırlıdır.
+        per_ip = app.MAX_CONNECTIONS_PER_IP
+        try:
+            app.MAX_CONNECTIONS_PER_IP = 0
+            self.assertEqual(call(self.base, "GET", "/health")[0], 429)
+        finally:
+            app.MAX_CONNECTIONS_PER_IP = per_ip
+        self.assertEqual(call(self.base, "GET", "/health")[0], 200)
+        for _ in range(100):       # sayaç, yanıt yazıldıktan hemen sonra düşer
+            if not app.ACTIVE:
+                break
+            time.sleep(0.01)
+        self.assertEqual(app.ACTIVE, {})
+
+        # Kick'e giden istek yönlendirmeyi izlemez; token başka adrese taşınmaz.
+        seen = []
+
+        class Yonlendiren(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Authorization")))
+                self.send_response(302 if self.path == "/git" else 200)
+                self.send_header("Location", "/hedef")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server, url = serve(Yonlendiren)
+        try:
+            self.assertEqual(app.http("GET", url + "/git", token="gizli")[0], 302)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(seen, [("/git", "Bearer gizli")])
+
+        # Sırada aynı kişi, işçinin çözümleyeceği adla tanınır.
+        sahip = self.login(103)
+        tid = call(self.base, "POST", "/teams", sahip, {"name": "Sertleştirme"})[1]["id"]
+        res = call(self.base, "POST", f"/teams/{tid}/imports", sahip,
+                   {"usernames": ["foo_bar", "foo-bar", "@Foo-Bar", "https://kick.com/foo-bar"]})[1]
+        self.assertEqual(res, {"added": 1, "skipped": 3})
+        call(self.base, "DELETE", f"/teams/{tid}/imports/pending", sahip)
+
+        # Abonelik sınırı dolunca yerler ekip sahipleri arasında paylaşılır: çok kanallı tek sahip hepsini alamaz.
+        mem = sqlite3.connect(":memory:")
+        mem.executescript("CREATE TABLE teams (id INTEGER, owner_id INTEGER, collect INTEGER);"
+                          "CREATE TABLE channels (team_id INTEGER, broadcaster_id INTEGER);"
+                          "INSERT INTO teams VALUES (1, 10, 1), (2, 20, 1), (3, 30, 0);"
+                          "INSERT INTO channels VALUES (1, 1), (1, 2), (1, 3), (1, 4), (2, 900), (3, 5);")
+        cap = app.MAX_CHAT_SUBSCRIPTIONS
+        try:
+            app.MAX_CHAT_SUBSCRIPTIONS = 2
+            self.assertEqual(app.collect_channels(mem), {1, 900})
+        finally:
+            app.MAX_CHAT_SUBSCRIPTIONS = cap
+        mem.close()
+
+        # Herkese açık sunucu eklenti kimliği kısıtı olmadan açılmaz.
+        public, ids = app.CFG["public_url"], app.CFG["extension_ids"]
+        try:
+            app.CFG.update(public_url="https://ornek.example", extension_ids=[])
+            os.environ.pop("ALLOW_ANY_EXTENSION", None)
+            with self.assertRaises(SystemExit):
+                app.check_extension_ids()
+            os.environ["ALLOW_ANY_EXTENSION"] = "1"
+            app.check_extension_ids()
+            os.environ.pop("ALLOW_ANY_EXTENSION")
+            app.CFG["extension_ids"] = ["a" * 32]
+            app.check_extension_ids()
+        finally:
+            os.environ.pop("ALLOW_ANY_EXTENSION", None)
+            app.CFG.update(public_url=public, extension_ids=ids)
+
+        # Karma: modelin reddettirdiği tek mesaj grubun kalanını düşürmez; grup bölünerek yeniden sorulur.
+        gelecek = int(time.time()) + 10 * 365 * 86400        # bu günün harcama tavanı başka testlerden etkilenmesin
+        for i, metin in enumerate(("zehir mesaj", "temiz bir", "temiz iki")):
+            db.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)", (f"bol-{i}", 103, 7000 + i, metin, gelecek - 5))
+            db.execute("INSERT INTO chat_users (user_id, username, first_seen, last_seen) VALUES (?,?,?,?)",
+                       (7000 + i, f"bolunen{i}", gelecek - 60, gelecek - 5))
+            db.execute("INSERT INTO karma_kayit (message_id, broadcaster_id, user_id, created_at, nth, gruplar, sinyaller) "
+                       "VALUES (?,?,?,?,1,'[\"kufur\"]','[]')", (f"bol-{i}", 103, 7000 + i, gelecek - 5))
+        db.commit()
+        istekler = []
+
+        def sahte_sor(client, ogeler):
+            istekler.append(len(ogeler))
+            usage = {"girdi": 10, "cikti": 5, "onbellek_yaz": 0, "onbellek_oku": 0}
+            if any("zehir" in o["metin"] for o in ogeler):
+                return {}, usage, True
+            return {o["i"]: {"i": o["i"], "etiketler": [], "seviyeler": [], "guven": 90, "gerekce": ""}
+                    for o in ogeler}, usage, False
+
+        gercek_sor, app.karma.sor = app.karma.sor, sahte_sor
+        try:
+            worker = app.connect()
+            self.assertTrue(app.process_karma(worker, None, gelecek))
+            worker.close()
+        finally:
+            app.karma.sor = gercek_sor
+        durumlar = dict(db.execute("SELECT message_id, durum || ':' || COALESCE(gerekce, '') FROM karma_kayit "
+                                   "WHERE message_id LIKE 'bol-%'"))
+        self.assertEqual(durumlar, {"bol-0": "atlandi:reddedildi", "bol-1": "tamam:", "bol-2": "tamam:"})
+        self.assertEqual(istekler, [3, 1, 2])
+        for table in ("karma_kayit", "chat_messages"):
+            db.execute(f"DELETE FROM {table} WHERE message_id LIKE 'bol-%'")
+        db.execute("DELETE FROM chat_users WHERE user_id BETWEEN 7000 AND 7002")
+        db.execute("DELETE FROM karma_harcama WHERE day = ?", (time.strftime("%Y-%m-%d", time.gmtime(gelecek)),))
+        db.commit()
+        db.close()
+
     def test_list_export(self):
         """Dışa aktarma yalnızca süren kalıcı banları verir; 200 kayıt sınırı yoktur, her üye alabilir."""
         # Testler aynı veritabanını ve giriş sayacını paylaşır; başka testin kullanıcılarına dokunulmaz.

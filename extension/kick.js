@@ -258,7 +258,10 @@
         button.type = "button";
         button.textContent = label;
         if (danger) button.className = "mgs-danger";
-        button.addEventListener("click", async () => {
+        button.addEventListener("click", async (e) => {
+          // Düğme sayfanın DOM'unda durur: sayfadaki bir betiğin ürettiği sahte tıklama sayılmaz, yalnızca
+          // kullanıcının gerçek tıklaması işlem yapar.
+          if (!e.isTrusted) return;
           // Kalıcı ban ikinci tıklamayla gider.
           if (danger && !button.dataset.sure) {
             button.dataset.sure = "1";

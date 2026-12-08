@@ -20,8 +20,12 @@ async function login(server) {
   if (pendingInvite) chrome.action.openPopup?.().catch(() => {});
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg.type !== "login") return;
+// Uzantının kendi sayfası (panel) mı? İçerik betikleri de buraya mesaj atabilir; girişi yalnızca panel başlatır.
+// Yoksa bir sayfada çalışan içerik betiği ele geçirilirse, girişi başka bir sunucuya yönlendirip oturumu değiştirebilirdi.
+const fromOwnPage = (sender) => sender.id === chrome.runtime.id && String(sender.url || "").startsWith(chrome.runtime.getURL(""));
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== "login" || !fromOwnPage(sender)) return;
   login(msg.server).then(
     () => sendResponse({ ok: true }),
     (e) => sendResponse({ ok: false, error: String(e.message || e), friendly: Boolean(e.friendly) })
@@ -187,7 +191,9 @@ async function kickMessage(msg) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!["kickFlags", "kickAction"].includes(msg?.type) || !sender.tab) return;
+  // Yalnızca kick.com'da çalışan içerik betiği (kick.js) sorabilir.
+  if (!["kickFlags", "kickAction"].includes(msg?.type) || sender.id !== chrome.runtime.id || !sender.tab
+      || !/^https:\/\/kick\.com\//.test(sender.url || "")) return;
   kickMessage(msg).then(sendResponse, (e) => sendResponse({ error: String(e.message || e) }));
   return true;
 });

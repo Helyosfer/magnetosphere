@@ -64,7 +64,7 @@ Magnetosphere is an independent project; it is not affiliated with or endorsed b
 ## Notes to Reviewer
 
 ```text
-No build step, minifier or bundler: every file in the package is the plain source from https://github.com/Helyosfer/magnetosphere (extension/ folder). The package is produced by tools/paketle.py --firefox, which only (1) writes the Firefox manifest (background.scripts, browser_specific_settings, host_permissions; removes the Chrome-only "key", "externally_connectable" and the development-only content script), (2) leaves out the development-only Kick page script files, and (3) removes the importScripts line from background.js because Firefox loads i18n.js and server-url.js through background.scripts.
+No build step, minifier or bundler: every file in the package is the plain source from https://github.com/Helyosfer/magnetosphere (extension/ folder). The package is produced by tools/paketle.py --firefox, which only (1) writes the Firefox manifest (background.scripts, browser_specific_settings, host_permissions; removes the Chrome-only "key", "externally_connectable" and the development-only content script), (2) leaves out the development-only Kick page script files, (3) removes the importScripts line from background.js because Firefox loads i18n.js and server-url.js through background.scripts, and (4) cuts background.js at the "[sayfa-betigi]" marker comment: everything after it only serves the development-only Kick page script and is not shipped.
 
 What it does: the panel talks only to our server, https://magnetosphere.helyosfer.me (source in server/ of the same repository). The server places bans through Kick's official public API with the OAuth permissions the user grants (scopes: user:read channel:read moderation:ban). Sign-in uses identity.launchWebAuthFlow; the extension never sees the Kick password.
 
@@ -86,7 +86,7 @@ Changes since 0.22.0: Firefox does not support externally_connectable, so the te
 
 Build instructions: requires only Python 3.10+ (standard library, no dependencies). Unzip the source archive, then from its root run:
 python3 tools/paketle.py --firefox
-The package is written to dist/magnetosphere-0.22.1-firefox.zip. The script copies the files in extension/ unchanged, writes the Firefox manifest, leaves out the development-only Kick page scripts and removes the importScripts line from background.js. No minifier, bundler or template engine is used.
+The package is written to dist/magnetosphere-0.22.1-firefox.zip. The script copies the files in extension/ unchanged, writes the Firefox manifest, leaves out the development-only Kick page scripts, removes the importScripts line from background.js and drops the part of background.js after the "[sayfa-betigi]" marker (development-only message handlers for that page script). No minifier, bundler or template engine is used.
 ```
 
 ## 0.22.2 sürüm notları (Release notes)

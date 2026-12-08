@@ -13,6 +13,7 @@ bu yüzden background.js'in importScripts satırı Firefox paketinde çıkarıl�
 değiştiği için sunucunun CORS izin listesi onu tanıyamaz; sunucu adresi host_permissions'a yazılır.
 """
 import json
+import os
 import pathlib
 import sys
 import zipfile
@@ -36,6 +37,19 @@ KOPRU = "davet-koprusu.js"
 if not FIREFOX:
     SAYFA.add(KOPRU)
 
+# Geliştirici betikleri: dışarıda kalacakları manifest'teki content_scripts'ten çıkarılır. Manifest değişir de bu
+# dosyalar listeden düşerse paket sessizce onlarla birlikte üretilmesin diye adları burada ayrıca denetlenir.
+GELISTIRICI = {"kick.js", "kick.css"}
+kacan = sorted(name for name in GELISTIRICI - SAYFA if (SRC / name).exists())
+if kacan:
+    raise SystemExit(f"Mağaza paketine girmemesi gereken dosyalar dışarıda bırakılmıyor: {', '.join(kacan)} "
+                     "(manifest.json içindeki content_scripts değişmiş olabilir)")
+
+# Pakete yalnızca uzantının kullandığı türden dosyalar girer. extension/ klasöründe unutulmuş başka bir dosya
+# (not, .env, arşiv) mağazaya gitmesin diye beklenmeyen tür hata sayılır; gizli dosyalar ve düzenleyici yedekleri atlanır.
+UZANTILAR = {".js", ".css", ".html", ".json", ".png", ".woff2", ".txt"}
+YEDEK = ("~", ".bak", ".orig", ".rej", ".swp", ".swo", ".tmp")
+
 if FIREFOX:
     manifest["background"] = {"scripts": ["i18n.js", "server-url.js", "background.js"]}
     manifest.pop("externally_connectable", None)
@@ -55,10 +69,10 @@ def icerik(path):
     if path.name != "background.js":
         return data
     text = data.decode("utf-8")
-    if SAYFA:
-        if text.count(ISARET) != 1:
-            raise SystemExit(f"background.js içinde {ISARET} işareti tam bir kez olmalı")
-        text = text.split(ISARET)[0].rstrip() + "\n"
+    # İki pakette de içerik betiği (kick.js) yoktur; işaretten sonrası her zaman çıkarılır, işaret yoksa paket üretilmez.
+    if text.count(ISARET) != 1:
+        raise SystemExit(f"background.js içinde {ISARET} işareti tam bir kez olmalı")
+    text = text.split(ISARET)[0].rstrip() + "\n"
     if FIREFOX:
         first, _, rest = text.partition("\n")
         if first.rstrip("\r") != IMPORT.strip():
@@ -67,13 +81,39 @@ def icerik(path):
     return text.encode("utf-8")
 
 
+def atlanir(path):
+    """Gizli dosya ya da klasör (.DS_Store, .git) ve düzenleyici yedeği (panel.js~, panel.js.bak)."""
+    return any(part.startswith(".") for part in path.relative_to(SRC).parts) or path.name.lower().endswith(YEDEK)
+
+
+# Dosyalar önce toplanır ve denetlenir; hata varsa dist/ içine hiçbir şey yazılmaz.
+dosyalar, beklenmeyen = [], []
+for path in sorted(SRC.rglob("*")):
+    name = path.relative_to(SRC).as_posix()
+    if not path.is_file() or name == "manifest.json" or name in SAYFA or atlanir(path):
+        continue
+    if path.suffix.lower() not in UZANTILAR:
+        beklenmeyen.append(name)
+        continue
+    dosyalar.append((name, icerik(path)))
+if beklenmeyen:
+    raise SystemExit("extension/ içinde pakete girmesi beklenmeyen dosyalar var; silin, taşıyın ya da türünü "
+                     f"tools/paketle.py içindeki UZANTILAR'a ekleyin: {', '.join(beklenmeyen)}")
+if "background.js" not in dict(dosyalar):
+    raise SystemExit("extension/background.js bulunamadı")
+
 target = ROOT / "dist" / f"magnetosphere-{manifest['version']}{'-firefox' if FIREFOX else ''}.zip"
 target.parent.mkdir(exist_ok=True)
-
-with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
-    archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
-    for path in sorted(SRC.rglob("*")):
-        if path.is_file() and path.name != "manifest.json" and path.relative_to(SRC).as_posix() not in SAYFA:
-            archive.writestr(path.relative_to(SRC).as_posix(), icerik(path))
+# Önce geçici dosyaya yazılır, bitince adı değiştirilir: yarıda kalan bir paket sürüm adını taşımaz ve
+# aynı sürümün daha önce üretilmiş sağlam paketinin üzerine yazmaz.
+temp = target.with_name(target.name + ".tmp")
+try:
+    with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        for name, data in dosyalar:
+            archive.writestr(name, data)
+    os.replace(temp, target)
+finally:
+    temp.unlink(missing_ok=True)
 
 print(f"{target.relative_to(ROOT)} ({target.stat().st_size / 1024:.0f} KiB)")

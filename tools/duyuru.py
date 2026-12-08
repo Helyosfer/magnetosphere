@@ -12,10 +12,12 @@ Duyurular sekmesinde görünür. Süresi dolan duyuru kendiliğinden kaybolur. P
 """
 import argparse
 import json
+import math
 import os
 import sqlite3
 import sys
 import time
+import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
 from i18n import LANGS as CEVIRILER  # noqa: E402
@@ -23,6 +25,19 @@ from i18n import LANGS as CEVIRILER  # noqa: E402
 LANGS = ["tr"] + [lang for lang in CEVIRILER if lang != "tr"]   # sunucu çevirileri Türkçe kaynaktan
 
 MAX_TEXT = 300
+
+
+def baglanti_gecerli(link):
+    """Bağlantı panelde herkese gösterilir: yalnızca https, bir sunucu adı olmalı; kullanıcı bilgisi
+    (https://kick.com@baska.site gibi yanıltıcı adresler), boşluk ve denetim karakteri olmamalı."""
+    if any(c.isspace() or not c.isprintable() for c in link):
+        return False
+    try:
+        url = urllib.parse.urlsplit(link)
+        url.port   # geçersiz port burada ValueError verir
+    except ValueError:
+        return False
+    return url.scheme == "https" and bool(url.hostname) and url.username is None and url.password is None
 
 
 def main():
@@ -51,8 +66,11 @@ def main():
             sys.exit("En az --tr ya da --en verilmeli.")
         if any(len(v) > MAX_TEXT for v in texts.values()):
             sys.exit(f"Metinler en fazla {MAX_TEXT} karakter olmalı.")
-        if args.baglanti and not args.baglanti.startswith("https://"):
-            sys.exit("Bağlantı https:// ile başlamalı.")
+        if args.baglanti and not (args.baglanti.startswith("https://") and baglanti_gecerli(args.baglanti)):
+            sys.exit("Bağlantı https:// ile başlamalı; sunucu adı olmalı, kullanıcı bilgisi ve boşluk içermemeli.")
+        # nan ve inf int()'e çevrilemez; sıfır ya da eksi süre duyuruyu hiç göstermeden bitirir.
+        if not math.isfinite(args.saat) or args.saat <= 0:
+            sys.exit("--saat sıfırdan büyük bir sayı olmalı.")
         with db:
             cur = db.execute("INSERT INTO announcements (level, texts, link, starts_at, ends_at) VALUES (?,?,?,?,?)",
                              ("kritik" if args.kritik else "normal", json.dumps(texts, ensure_ascii=False),

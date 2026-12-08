@@ -110,7 +110,10 @@ REQUEST_WINDOW = 60
 HEADER_DEADLINE = 5           # istek satırı ve başlıkların tamamı için toplam süre (saniye)
 BODY_DEADLINE = 30            # gövdenin tamamı için toplam süre (saniye)
 MAX_CONNECTIONS = int(os.environ.get("MAX_CONNECTIONS", "200"))   # aynı anda açık bağlantı
-MAX_OAUTH_STATES = 5000       # aynı anda bekleyen giriş isteği
+MAX_OAUTH_STATES = 50_000     # aynı anda bekleyen giriş isteği; dolunca en eskiler atılır
+MAX_CONNECTIONS_PER_IP = int(os.environ.get("MAX_CONNECTIONS_PER_IP", "40"))   # bir adresin aynı anda süren isteği
+WEBHOOK_DEADLINE = 10         # Kick olayının gövdesi için toplam süre (saniye); Kick gövdeyi tek seferde yollar
+MAX_RESPONSE_BYTES = 5_000_000   # Kick'ten okunacak en büyük yanıt
 DRAIN_BYTES = 65536           # okunmadan reddedilen gövde bundan küçükse boşaltılır, büyükse bağlantı kapanır
 DELETED_USER = 0              # silinen hesapların ban kayıtlarının bağlandığı ortak satır
 
@@ -147,6 +150,7 @@ CREATE TABLE IF NOT EXISTS oauth_states (
     redirect TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS oauth_states_time ON oauth_states (created_at);
 CREATE TABLE IF NOT EXISTS teams (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -190,6 +194,8 @@ CREATE TABLE IF NOT EXISTS bans (
     external INTEGER NOT NULL DEFAULT 0,  -- 1: ban Kick'te Magnetosphere dışında atılmıştı, kayıt kaldırılırken açıldı
     scope TEXT                       -- JSON: banın uygulandığı kanalların kimlikleri; NULL = ekibin bütün kanalları
 );
+-- Liste sorguları ekibe, "aynı kişiye sonradan ban atıldı mı" denetimi ekip + kişiye göre arar.
+CREATE INDEX IF NOT EXISTS bans_team_target ON bans (team_id, target_id, id);
 CREATE TABLE IF NOT EXISTS ban_results (
     ban_id INTEGER NOT NULL REFERENCES bans(id),
     broadcaster_id INTEGER NOT NULL,
@@ -687,6 +693,16 @@ class RateLimiter:
 LIMITER = RateLimiter(CFG["kick_rps"], CFG["kick_rps_max"])
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Yönlendirme izlenmez: Authorization başlığı (Kick tokenı) başka bir adrese taşınmasın. 3xx yanıt hata sayılır."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def http(method, url, token=None, form=None, body=None):
     """(status, json) döndürür; ağ hatasında status 0 olur."""
     limited = url.startswith(CFG["kick_api"])
@@ -704,10 +720,10 @@ def http(method, url, token=None, form=None, body=None):
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=15) as res:
-            status, raw = res.status, res.read()
+        with OPENER.open(req, timeout=15) as res:
+            status, raw = res.status, res.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read()
+        status, raw = e.code, e.read(MAX_RESPONSE_BYTES + 1)
         if status == 429:
             hints = {k: v for k, v in e.headers.items() if "rate" in k.lower() or "retry" in k.lower()}
             if hints:
@@ -716,6 +732,8 @@ def http(method, url, token=None, form=None, body=None):
         return 0, {"message": str(e)}
     if limited:
         LIMITER.report(status)
+    if len(raw) > MAX_RESPONSE_BYTES:      # beklenmedik büyüklükte yanıt belleğe alınmaz
+        return 0, {"message": "yanıt çok büyük"}
     try:
         payload = json.loads(raw) if raw else {}
     except ValueError:
@@ -735,7 +753,14 @@ def store_tokens(db, user_id, name, tokens):
     )
 
 
-REFRESH_LOCK = threading.Lock()
+REFRESH_LOCKS = {}               # kullanıcı -> kilit
+REFRESH_GUARD = threading.Lock()
+
+
+def refresh_lock(user_id):
+    """Kullanıcıya özel yenileme kilidi: birinin yavaş yenilemesi başka kullanıcıların işlemini bekletmez."""
+    with REFRESH_GUARD:
+        return REFRESH_LOCKS.setdefault(user_id, threading.Lock())
 
 
 def fresh_token(db, user):
@@ -744,8 +769,10 @@ def fresh_token(db, user):
         return unseal(user["access_token"])
     # Refresh token tek kullanımlık olabilir: aynı anda iki iş parçacığı yenilemesin,
     # bekleyen iş parçacığı diğerinin kaydettiği token'ı kullansın.
-    with REFRESH_LOCK:
+    with refresh_lock(user["id"]):
         user = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if user is None:        # hesap bu arada silindi
+            return None
         if user["expires_at"] - 60 > time.time():
             return unseal(user["access_token"])
         status, tokens = http("POST", CFG["kick_id"] + "/oauth/token", form={
@@ -887,17 +914,35 @@ def apply_ban(db, ban, actor, unban=False, only_unfinished=False, everywhere=Fal
         jobs.append((channel, channel_candidates(db, ban["team_id"], actor, channel, helpers), body))
     if not jobs:
         return
+    if not unban:
+        # Kick, banı sonucu buraya yazılmadan önce geri bildirebilir; otomatik çapraz ban onu yeni bir ban sanmasın.
+        mark_inflight(ban["target_id"], [job[0]["broadcaster_id"] for job in jobs])
     # Kanallara aynı anda istek atılır; veritabanına yalnızca bu iş parçacığı yazar.
     with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_CHANNELS, len(jobs))) as pool:
         outcomes = list(pool.map(lambda job: call_channel(job[1], job[2], unban), jobs))
     for (channel, _, _), (ok, detail, via) in zip(jobs, outcomes):
         status = ("unbanned" if ok else "unban_failed") if unban else ("ok" if ok else "failed")
-        db.execute(
-            "INSERT INTO ban_results (ban_id, broadcaster_id, status, detail, via, updated_at) "
-            "VALUES (?,?,?,?,?,?) ON CONFLICT(ban_id, broadcaster_id) DO UPDATE SET "
-            "status=excluded.status, detail=excluded.detail, via=excluded.via, "
-            "updated_at=excluded.updated_at",
-            (ban["id"], channel["broadcaster_id"], status, detail, via, int(time.time())))
+        try:
+            db.execute(
+                "INSERT INTO ban_results (ban_id, broadcaster_id, status, detail, via, updated_at) "
+                "VALUES (?,?,?,?,?,?) ON CONFLICT(ban_id, broadcaster_id) DO UPDATE SET "
+                "status=excluded.status, detail=excluded.detail, via=excluded.via, "
+                "updated_at=excluded.updated_at",
+                (ban["id"], channel["broadcaster_id"], status, detail, via, int(time.time())))
+        except sqlite3.IntegrityError:
+            return      # kayıt Kick istekleri sürerken silindi (ör. Geçmiş temizlendi); yazılacak yer kalmadı
+
+
+INFLIGHT = {}                    # (hedef, kanal) -> Magnetosphere'in o kanala ban isteğini yolladığı an
+
+
+def mark_inflight(target_id, channels):
+    now = time.time()
+    with LOGIN_LOCK:
+        for key in [k for k, at in INFLIGHT.items() if now - at > 600]:
+            del INFLIGHT[key]
+        for channel in channels:
+            INFLIGHT[(target_id, channel)] = now
 
 
 def ban_json(db, ban):
@@ -925,7 +970,8 @@ def ban_json(db, ban):
         "created_by_id": ban["created_by"],
         "created_at": ban["created_at"],
         "revoked_at": ban["revoked_at"],
-        "stalled": ban_stalled(db, ban),
+        # Liste sorgusu bunu kayıtla birlikte getirir (is_stalled); tek kayıtta ayrıca sorulur.
+        "stalled": bool(ban["is_stalled"]) if "is_stalled" in ban.keys() else ban_stalled(db, ban),
         "external": bool(ban["external"]),
         "auto_source": ban["auto_source"],
         "results": [{
@@ -947,6 +993,7 @@ class Req:
 
 
 LOGIN_HITS = {}                  # adres -> son giriş denemelerinin zamanları
+PRUNED = {"login": 0.0, "request": 0.0}   # sayaç sözlüklerinin en son ayıklandığı an
 LOGIN_LOCK = threading.Lock()
 
 
@@ -963,8 +1010,12 @@ def throttle_login(ip):
     """Giriş başlatma oturum gerektirmez; aynı adresten art arda çağrılıp veritabanı şişirilemesin."""
     now = time.time()
     with LOGIN_LOCK:
-        if len(LOGIN_HITS) > 10_000:
-            LOGIN_HITS.clear()
+        if len(LOGIN_HITS) > 10_000 and now - PRUNED["login"] > 30:
+            # Sözlüğü topluca boşaltmak sınırı herkes için sıfırlardı (çok adresli biri bunu bilerek tetikleyebilir);
+            # yalnızca penceresi dolmuş adresler atılır.
+            PRUNED["login"] = now
+            for key in [k for k, v in LOGIN_HITS.items() if not v or v[-1] <= now - LOGIN_WINDOW]:
+                del LOGIN_HITS[key]
         hits = [t for t in LOGIN_HITS.get(ip, []) if t > now - LOGIN_WINDOW]
         LOGIN_HITS[ip] = hits
         if len(hits) >= LOGIN_LIMIT:
@@ -979,8 +1030,10 @@ def throttle_user(user_id):
     """Tek bir hesap sunucuyu istek yağmuruna tutamasın."""
     now = time.time()
     with LOGIN_LOCK:
-        if len(REQUEST_HITS) > 50_000:
-            REQUEST_HITS.clear()
+        if len(REQUEST_HITS) > 50_000 and now - PRUNED["request"] > 30:
+            PRUNED["request"] = now
+            for key in [k for k, (at, _) in REQUEST_HITS.items() if now - at > REQUEST_WINDOW]:
+                del REQUEST_HITS[key]
         start, count = REQUEST_HITS.get(user_id, (now, 0))
         if now - start > REQUEST_WINDOW:
             start, count = now, 0
@@ -1055,8 +1108,12 @@ def auth_login(req):
         state += "." + req.query["lang"]
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     req.db.execute("DELETE FROM oauth_states WHERE created_at < ?", (int(time.time()) - 600,))
-    if req.db.execute("SELECT COUNT(*) FROM oauth_states").fetchone()[0] >= MAX_OAUTH_STATES:
-        raise ApiError(429, "Çok fazla giriş denemesi, birkaç dakika sonra tekrar dene")
+    # Tablo dolunca yeni giriş reddedilmez, en eski bekleyen istek atılır: reddetmek, tabloyu dolu tutan birinin
+    # herkesin girişini kilitlemesine izin verirdi. Gerçek bir giriş saniyeler sürer; en eskiler çoktan terk edilmiştir.
+    waiting = req.db.execute("SELECT COUNT(*) FROM oauth_states").fetchone()[0]
+    if waiting >= MAX_OAUTH_STATES:
+        req.db.execute("DELETE FROM oauth_states WHERE state IN (SELECT state FROM oauth_states "
+                       "ORDER BY created_at LIMIT ?)", (waiting - MAX_OAUTH_STATES + 1,))
     req.db.execute("INSERT INTO oauth_states VALUES (?,?,?,?)",
                    (state, verifier, redirect, int(time.time())))
     raise Redirect(CFG["kick_id"] + "/oauth/authorize?" + urllib.parse.urlencode({
@@ -1203,23 +1260,27 @@ def team_create(req):
         raise ApiError(400, "Ekip adı gerekli")
     if CFG["team_creators"] and req.user["id"] not in CFG["team_creators"]:
         raise ApiError(403, "Bu sunucuda yeni ekip kurma kapalı. Ekibinden bir davet kodu isteyip katılabilirsin.")
-    owned = req.db.execute("SELECT COUNT(*) FROM teams WHERE owner_id = ?", (req.user["id"],)).fetchone()[0]
-    if owned >= MAX_TEAMS_OWNED:
-        raise ApiError(400, f"En fazla {MAX_TEAMS_OWNED} ekip kurabilirsin; kullanmadığın bir ekibi silip tekrar dene")
     code = secrets.token_urlsafe(9)
-    bump(req.db, "yeni_ekip")
-    cur = req.db.execute("INSERT INTO teams (name, invite_code, invite_hash, owner_id) VALUES (?,?,?,?)",
-                         (name, seal(code), invite_hash(code), req.user["id"]))
-    # Yayıncı yetkisi paylaşımı kuran için de kapalı başlar; Ekip sekmesinden kendisi açar.
-    req.db.execute("INSERT INTO members (team_id, user_id, role, lend) VALUES (?,?,'owner',0)",
-                   (cur.lastrowid, req.user["id"]))
-    # Kuranın kendi kanalı baştan listede olsun; Kick'te kanal kimliği kullanıcı kimliğiyle aynıdır.
-    # Kick'e sormadan addan türetilir, slug yalnızca gösterim için. Sahip isterse kaldırabilir.
-    try:
-        req.db.execute("INSERT INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?)",
-                       (cur.lastrowid, req.user["id"], to_slug(req.user["name"])))
-    except ApiError:
-        pass
+    # Sayım ve kayıt aynı işlemde: aynı anda gelen istekler sınırı aşamaz.
+    with transaction(req.db):
+        owned = req.db.execute("SELECT COUNT(*) FROM teams WHERE owner_id = ?", (req.user["id"],)).fetchone()[0]
+        if owned >= MAX_TEAMS_OWNED:
+            raise ApiError(400, f"En fazla {MAX_TEAMS_OWNED} ekip kurabilirsin; kullanmadığın bir ekibi silip tekrar dene")
+        bump(req.db, "yeni_ekip")
+        cur = req.db.execute("INSERT INTO teams (name, invite_code, invite_hash, owner_id) VALUES (?,?,?,?)",
+                             (name, seal(code), invite_hash(code), req.user["id"]))
+        # Yayıncı yetkisi paylaşımı kuran için de kapalı başlar; Ekip sekmesinden kendisi açar.
+        req.db.execute("INSERT INTO members (team_id, user_id, role, lend) VALUES (?,?,'owner',0)",
+                       (cur.lastrowid, req.user["id"]))
+        # Kuranın kendi kanalı baştan listede olsun; Kick'te kanal kimliği kullanıcı kimliğiyle aynıdır.
+        # Kick'e sormadan addan türetilir, slug yalnızca gösterim için. Sahip isterse kaldırabilir.
+        try:
+            slug = to_slug(req.user["name"])
+        except ApiError:
+            slug = None
+        if slug:
+            req.db.execute("INSERT INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?)",
+                           (cur.lastrowid, req.user["id"], slug))
     return {"id": cur.lastrowid}
 
 
@@ -1312,6 +1373,11 @@ def team_join(req):
             if req.db.execute("SELECT 1 FROM members WHERE team_id = ? AND user_id = ?",
                               (team["id"], req.user["id"])).fetchone():
                 return {"id": team["id"], "name": team["name"], "already": True}
+            # Sınırlar işlem içinde yeniden sayılır: aynı anda katılanlar sınırı aşamaz.
+            if count("user_id = ?", req.user["id"]) >= MAX_TEAMS_JOINED:
+                raise ApiError(400, f"En fazla {MAX_TEAMS_JOINED} ekibe üye olabilirsin")
+            if count("team_id = ?", team["id"]) >= MAX_MEMBERS_PER_TEAM:
+                raise ApiError(400, "Bu ekip dolu; ekip sahibine haber ver")
             req.db.execute("INSERT INTO members (team_id, user_id, role, lend) VALUES (?,?,?,0)",
                            (team["id"], req.user["id"], role))
             bump(req.db, "ekibe_katilim")
@@ -1538,13 +1604,18 @@ def channel_add(req, team_id):
         broadcaster_id, slug = lookup_channel(req.db, req.user, req.body.get("slug"))
         if not can_moderate(req.db, team["id"], req.user, broadcaster_id):
             raise ApiError(403, "Bu kanalı ekleyemezsin: kanalda moderatör değilsin ve yayıncısı ekipte değil")
-    if not req.db.execute("SELECT 1 FROM channels WHERE team_id = ? AND broadcaster_id = ?",
-                          (team["id"], broadcaster_id)).fetchone():
-        bump(req.db, "eklenen_kanal")
-    # Yeniden eklemede kanalın karma ayarı korunur; yalnızca adı güncellenir.
-    req.db.execute("INSERT INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?) "
-                   "ON CONFLICT (team_id, broadcaster_id) DO UPDATE SET slug = excluded.slug",
-                   (team["id"], broadcaster_id, slug))
+    with transaction(req.db):
+        if not req.db.execute("SELECT 1 FROM channels WHERE team_id = ? AND broadcaster_id = ?",
+                              (team["id"], broadcaster_id)).fetchone():
+            # Kick'e sorulurken başka bir istek kanal eklemiş olabilir; sınır kayıtla aynı işlemde yeniden sayılır.
+            if req.db.execute("SELECT COUNT(*) FROM channels WHERE team_id = ?",
+                              (team["id"],)).fetchone()[0] >= MAX_CHANNELS_PER_TEAM:
+                raise ApiError(400, f"Bir ekibe en fazla {MAX_CHANNELS_PER_TEAM} kanal eklenebilir")
+            bump(req.db, "eklenen_kanal")
+        # Yeniden eklemede kanalın karma ayarı korunur; yalnızca adı güncellenir.
+        req.db.execute("INSERT INTO channels (team_id, broadcaster_id, slug) VALUES (?,?,?) "
+                       "ON CONFLICT (team_id, broadcaster_id) DO UPDATE SET slug = excluded.slug",
+                       (team["id"], broadcaster_id, slug))
     return {"broadcaster_id": broadcaster_id, "slug": slug}
 
 
@@ -1695,7 +1766,8 @@ def ban_list(req, team_id):
     if query:
         where += " AND (instr(lower(target_name), ?) > 0 OR instr(lower(reason), ?) > 0)"
         args += [query, query]
-    bans = req.db.execute(f"SELECT * FROM bans WHERE {where} ORDER BY id DESC LIMIT 200", args).fetchall()
+    bans = req.db.execute(f"SELECT *, {stalled_sql()} AS is_stalled FROM bans WHERE {where} "
+                          "ORDER BY id DESC LIMIT 200", args).fetchall()
     return {
         "bans": [ban_json(req.db, b) for b in bans],
         "matched": req.db.execute(f"SELECT COUNT(*) FROM bans WHERE {where}", args).fetchone()[0],
@@ -1717,6 +1789,8 @@ def history_clear(req, team_id):
     where = f"team_id = ? AND NOT {active_sql()} AND NOT {stalled_sql()}"
     args = (team["id"], int(time.time()))
     with transaction(req.db):
+        if owner_now(req.db, team["id"]) != req.user["id"]:     # sahiplik bu arada devredildiyse
+            raise ApiError(403, NEED_MESSAGE["owner"])
         ids = [r["id"] for r in req.db.execute(f"SELECT id FROM bans WHERE {where}", args)]
         for start in range(0, len(ids), 500):
             chunk = ids[start:start + 500]
@@ -1916,6 +1990,10 @@ def ban_revoke(req, team_id, ban_id):
     ban = ban_for(req, team, ban_id)
     if ban["created_by"] != req.user["id"] and ROLES[req.role] < ROLES["admin"]:
         raise ApiError(403, "Yalnızca kendi attığın banı kaldırabilirsin; diğerleri için yönetici gerekir")
+    # Kaldırılmış kayıt yeniden kaldırılmaz: yoksa kimin, ne zaman kaldırdığı sonradan değiştirilebilirdi.
+    # Yarım kalan kaldırma "Tekrar dene" (ban_retry) ile tamamlanır.
+    if ban["revoked_at"]:
+        raise ApiError(400, "Bu ban kaldırılmış")
     with kick_slot(req.user["id"]):
         apply_ban(req.db, ban, req.user, unban=True)
     req.db.execute("UPDATE bans SET revoked_by = ?, revoked_at = ? WHERE id = ?",
@@ -1965,11 +2043,16 @@ def create_unban(db, team, actor, role, username, resolved=None, channels=None):
         # Kick istek sınırı yüzünden yarım kalmış bir kaldırma: kayıt kaldırılmış görünür ama bazı kanallarda
         # kişi hâlâ banlıdır. Sıra aynı adı yeniden denediğinde (ya da ad elle yeniden yazıldığında) yeni bir
         # "dışarıda atılmış" kayıt açılmaz; eski kayıt kaldığı yerden tamamlanır.
+        # Koşul Liste'dekiyle aynıdır (STALLED_SQL): Liste'de "yarım kaldı" görünen kayıt burada da öyle sayılır.
         stalled = db.execute(
-            "SELECT b.* FROM bans b WHERE b.team_id = ? AND b.target_id = ? AND b.revoked_at IS NOT NULL "
-            "AND EXISTS (SELECT 1 FROM ban_results r WHERE r.ban_id = b.id AND r.status = 'unban_failed' "
-            "AND r.detail LIKE '429%') ORDER BY b.id DESC", (team["id"], target_id)).fetchone()
+            f"SELECT b.* FROM bans b WHERE b.team_id = ? AND b.target_id = ? AND {stalled_sql('b')} "
+            "ORDER BY b.id DESC", (team["id"], target_id)).fetchone()
         if stalled:
+            # "Tekrar dene" (ban_retry) ile aynı yetki: banı atan ya da sahip ve yöneticiler. Yoksa kanalda yetkisi
+            # olmayan bir moderatör kaldırmayı adla yeniden deneyip Kick'in "yetkin yok" yanıtıyla kaydı Geçmiş'e
+            # düşürebilirdi; kişi o kanalda banlı kalırdı.
+            if stalled["created_by"] != actor["id"] and ROLES[role] < ROLES["admin"]:
+                raise ApiError(403, "Yalnızca kendi attığın banı kaldırabilirsin; diğerleri için yönetici gerekir")
             status = {r["broadcaster_id"]: r["status"] for r in db.execute(
                 "SELECT broadcaster_id, status FROM ban_results WHERE ban_id = ?", (stalled["id"],))}
             # Zaten kaldırılan kanal yeniden denenmez; Kick orada "banlı değil" diye hata verir.
@@ -2001,7 +2084,10 @@ def create_unban(db, team, actor, role, username, resolved=None, channels=None):
     if revoke:
         db.execute("UPDATE bans SET revoked_by = ?, revoked_at = ? WHERE id = ?", (actor["id"], now, ban["id"]))
         bump(db, "ban_kaldirma")
-    return db.execute("SELECT * FROM bans WHERE id = ?", (ban["id"],)).fetchone()
+    row = db.execute("SELECT * FROM bans WHERE id = ?", (ban["id"],)).fetchone()
+    if row is None:     # Kick istekleri sürerken kayıt silindi (Geçmiş temizlendi)
+        raise ApiError(404, "Ban kaydı bulunamadı")
+    return row
 
 
 def import_create(req, team_id):
@@ -2020,31 +2106,42 @@ def import_create(req, team_id):
         raise ApiError(400, f"Tek seferde en fazla {MAX_IMPORT} kullanıcı sıraya alınabilir")
     if not req.db.execute("SELECT 1 FROM channels WHERE team_id = ?", (team["id"],)).fetchone():
         raise ApiError(400, "Önce ekibe en az bir kanal ekle")
-    waiting = {r["target_name"].lower() for r in req.db.execute(
-        "SELECT target_name FROM queue WHERE team_id = ? AND status IN ('pending', 'working')", (team["id"],))}
-    room = MAX_QUEUE_PER_TEAM - len(waiting)
-    if room <= 0:
-        raise ApiError(400, "Sıra dolu; bekleyen kayıtlar işlenince tekrar dene")
     # Kanallar sıraya girerken sabitlenir: liste işlenirken ekibe eklenen kanal kalan adlara uygulanmaz.
     snapshot = json.dumps(selected if selected is not None else sorted(team_channel_ids(req.db, team["id"])))
     now, added = int(time.time()), 0
-    for name in usernames:
-        # Metin olmayan öğe atlanır; str() ile null "None" adlı bir Kick kullanıcısına dönüşüp banlanmasın.
-        if not isinstance(name, str):
-            continue
-        name = name.strip().lstrip("@")[:60]
-        if not name or name.lower() in waiting or added == room:
-            continue
-        waiting.add(name.lower())
-        req.db.execute(
-            "INSERT INTO queue (team_id, target_name, reason, duration, created_by, created_at, action, "
-            "channels, scoped) VALUES (?,?,?,?,?,?,?,?,?)",
-            (team["id"], name, reason, duration, req.user["id"], now, action, snapshot, int(selected is not None)))
-        added += 1
-    if added:
-        bump(req.db, "toplu_yukleme")
-        bump(req.db, "siraya_eklenen", added)
+    # Sayım ve kayıtlar tek işlemde: eşzamanlı yüklemeler sınırı aşamaz, binlerce satır tek seferde diske yazılır.
+    with transaction(req.db):
+        waiting = {queue_key(r["target_name"]) for r in req.db.execute(
+            "SELECT target_name FROM queue WHERE team_id = ? AND status IN ('pending', 'working')", (team["id"],))}
+        room = MAX_QUEUE_PER_TEAM - len(waiting)
+        if room <= 0:
+            raise ApiError(400, "Sıra dolu; bekleyen kayıtlar işlenince tekrar dene")
+        for name in usernames:
+            # Metin olmayan öğe atlanır; str() ile null "None" adlı bir Kick kullanıcısına dönüşüp banlanmasın.
+            if not isinstance(name, str):
+                continue
+            name = name.strip().lstrip("@")[:60]
+            if not name or queue_key(name) in waiting or added == room:
+                continue
+            waiting.add(queue_key(name))
+            req.db.execute(
+                "INSERT INTO queue (team_id, target_name, reason, duration, created_by, created_at, action, "
+                "channels, scoped) VALUES (?,?,?,?,?,?,?,?,?)",
+                (team["id"], name, reason, duration, req.user["id"], now, action, snapshot, int(selected is not None)))
+            added += 1
+        if added:
+            bump(req.db, "toplu_yukleme")
+            bump(req.db, "siraya_eklenen", added)
     return {"added": added, "skipped": len(usernames) - added}
+
+
+def queue_key(name):
+    """Sırada aynı kişiyi tanımak için ad: işçinin Kick'e soracağı biçim ("foo_bar", "@Foo-Bar" ve
+    "kick.com/foo-bar" aynı kişidir). Geçersiz ad olduğu gibi (küçük harfle) karşılaştırılır."""
+    try:
+        return to_slug(name)
+    except ApiError:
+        return name.lower()
 
 
 def import_status(req, team_id):
@@ -2155,7 +2252,7 @@ def process_next():
         def retry_later(message):
             # Kick yavaşlattıysa kaydı sıraya geri koy ve tüm işçileri giderek artan süreyle beklet.
             global PAUSE_UNTIL
-            print(f"Sıra: '{row['target_name']}' ertelendi ({row['attempts'] + 1}. deneme): {message}")
+            print(f"Sıra: {row['target_name']!r} ertelendi ({row['attempts'] + 1}. deneme): {message}")
             if row["attempts"] >= 12:
                 return finish("error", message)
             wait = 20 * (row["attempts"] + 1)
@@ -2247,8 +2344,8 @@ def fetch_public_key():
     from cryptography.hazmat.primitives import serialization
     req = urllib.request.Request(CFG["kick_api"] + "/public/v1/public-key",
                                  headers={"Accept": "application/json", "User-Agent": "kick-crossban/0.1"})
-    with urllib.request.urlopen(req, timeout=15) as res:
-        raw = res.read()
+    with OPENER.open(req, timeout=5) as res:
+        raw = res.read(65536)
     if raw.lstrip().startswith(b"{"):
         raw = json.loads(raw)["data"]["public_key"].encode()
     return serialization.load_pem_public_key(raw)
@@ -2257,15 +2354,26 @@ def fetch_public_key():
 def public_key(refresh=False):
     with PUBLIC_KEY_LOCK:
         age = time.time() - PUBLIC_KEY["fetched"]
-        stale = refresh and age > KEY_REFRESH
-        missing = PUBLIC_KEY["key"] is None and age > KEY_RETRY
-        if missing or stale:
+        stale = refresh and PUBLIC_KEY["key"] is not None and age > KEY_REFRESH
+        if PUBLIC_KEY["key"] is None and age > KEY_RETRY:
+            # Anahtar hiç yokken diğer olaylar da onu bekler; yoksa açılıştaki ilk olaylar boşuna reddedilirdi.
             try:
                 PUBLIC_KEY["key"] = fetch_public_key()
             except Exception as e:
                 print(f"Kick açık anahtarı alınamadı: {e!r}")
             PUBLIC_KEY["fetched"] = time.time()
+        if not stale:
+            return PUBLIC_KEY["key"]
+        PUBLIC_KEY["fetched"] = time.time()     # bu arada başka iş parçacığı yeniden istemesin
+    # Yenileme kilidin dışında: imzası tutmayan (sahte) bir istek, eldeki anahtarla doğrulanan olayları bekletmez.
+    try:
+        key = fetch_public_key()
+    except Exception as e:
+        print(f"Kick açık anahtarı alınamadı: {e!r}")
         return PUBLIC_KEY["key"]
+    with PUBLIC_KEY_LOCK:
+        PUBLIC_KEY["key"] = key
+    return key
 
 
 def signature_ok(message_id, timestamp, raw, signature):
@@ -2308,9 +2416,14 @@ def parse_time(value):
 
 def collect_channels(db):
     """Olaylarına abone olunacak kanallar: toplamayı kapatmamış en az bir ekipte bulunanlar."""
+    # Sınır dolarsa yerler ekip sahipleri arasında sırayla paylaşılır: önce her sahibin ilk kanalı, sonra ikincisi...
+    # Kanal kimliğine göre sıralansaydı, çok sayıda eski (düşük kimlikli) kanal ekleyen tek bir hesap başka
+    # ekiplerin kanallarını dışarıda bırakabilirdi.
     return {r[0] for r in db.execute(
-        "SELECT DISTINCT c.broadcaster_id FROM channels c JOIN teams t ON t.id = c.team_id "
-        "WHERE t.collect = 1 ORDER BY c.broadcaster_id LIMIT ?", (MAX_CHAT_SUBSCRIPTIONS,))}
+        "SELECT broadcaster_id FROM (SELECT c.broadcaster_id, ROW_NUMBER() OVER (PARTITION BY t.owner_id "
+        "ORDER BY c.team_id, c.broadcaster_id) AS sira FROM channels c JOIN teams t ON t.id = c.team_id "
+        "WHERE t.collect = 1) GROUP BY broadcaster_id ORDER BY MIN(sira), broadcaster_id LIMIT ?",
+        (MAX_CHAT_SUBSCRIPTIONS,))}
 
 
 def karma_kapali(db):
@@ -2447,6 +2560,10 @@ def queue_autoban(db, event_id, broadcaster_id, target, moderator, reason, banne
                   "AND r.broadcaster_id = ? AND r.status = 'ok' AND r.via != 'kick' AND r.updated_at >= ?",
                   (target[0], broadcaster_id, banned_at - AUTOBAN_OWN_ECHO)).fetchone():
         return
+    with LOGIN_LOCK:
+        sent = INFLIGHT.get((target[0], broadcaster_id))
+    if sent and sent >= banned_at - AUTOBAN_OWN_ECHO:     # isteği yollanmış, sonucu henüz yazılmamış ban
+        return
     duration = None
     if expires_at:
         duration = max(1, min(10080, round((expires_at - banned_at) / 60)))
@@ -2548,6 +2665,10 @@ def process_autoban():
         except ApiError as e:
             finish("skipped", e.message)    # ör. hedef ekip üyesi ya da ekipteki bir yayıncı
             return True
+        except Exception:
+            # İş "working" kalıp unutulmasın. Ayrıntı günlüğe yazılır (autoban_worker).
+            finish("failed", "Sunucuda beklenmeyen bir hata oluştu")
+            raise
         # Kaynak kanalda ban zaten Kick'te atıldı: kayıtta orası da "tuttu" görünür.
         db.execute("INSERT OR IGNORE INTO ban_results (ban_id, broadcaster_id, status, detail, via, updated_at) "
                    "VALUES (?,?,'ok','','kick',?)", (ban["id"], job["broadcaster_id"], now))
@@ -2711,6 +2832,11 @@ def app_token():
 def sync_subscriptions(db):
     """Kick'teki abonelikleri ekiplerin kanal listesine eşitler."""
     wanted = collect_channels(db)
+    total = db.execute("SELECT COUNT(DISTINCT c.broadcaster_id) FROM channels c JOIN teams t ON t.id = c.team_id "
+                       "WHERE t.collect = 1").fetchone()[0]
+    if total > len(wanted):
+        print(f"Kick abonelik sınırı doldu: {total} kanaldan {len(wanted)} tanesine abone olunuyor; "
+              "kalanların olayları gelmiyor, otomatik çapraz ban o kanallarda çalışmıyor")
     token = app_token()
     if not token:
         return
@@ -2745,15 +2871,17 @@ def sync_subscriptions(db):
 def prune_events(db, now=None):
     """Süresi dolan mesajları ve artık toplanmayan kanalların bütün verisini siler."""
     now = int(now or time.time())
-    wanted = sorted(collect_channels(db))
-    gone = f"broadcaster_id NOT IN ({','.join('?' * len(wanted))})" if wanted else "1"
+    # Abonelik sınırına (MAX_CHAT_SUBSCRIPTIONS) sığmayan kanal "artık toplanmayan" kanal değildir: hâlâ toplamayı
+    # kapatmamış bir ekiptedir ve verisi silinmez. Yoksa sınırı dolduran biri başka ekiplerin kayıtlarını sildirirdi.
+    gone = ("broadcaster_id NOT IN (SELECT c.broadcaster_id FROM channels c JOIN teams t ON t.id = c.team_id "
+            "WHERE t.collect = 1)")
     with transaction(db):
         db.execute("DELETE FROM chat_messages WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
         db.execute("DELETE FROM karma_kayit WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
         db.execute("DELETE FROM autoban_jobs WHERE (status = 'preview' AND created_at < ?) OR created_at < ?",
                    (now - 7 * 86400, now - 30 * 86400))
         for table in ("chat_messages", "chat_user_channels", "channel_bans", "karma_kayit"):
-            db.execute(f"DELETE FROM {table} WHERE {gone}", wanted)
+            db.execute(f"DELETE FROM {table} WHERE {gone}")
         if not CFG["collect_chat"]:
             # Sohbet toplanmıyorsa kullanıcı özetleri de son mesajla birlikte, saklama süresi dolunca silinir.
             db.execute("DELETE FROM chat_user_channels WHERE last_seen < ?", (now - CFG["chat_retention_days"] * 86400,))
@@ -2852,6 +2980,7 @@ def anonymize_events(db, now=None):
     return added
 
 
+KARMA_BOLME = 9                # reddedilen bir grup bölünerek yeniden sorulurken atılacak en fazla istek
 KARMA_BAYAT = 3600             # bu kadar eski aday puanlanmaz (Haiku'ya ulaşılamadıysa birikmesin)
 KARMA_ADLAR = {"at": 0, "names": set(), "channels": set()}
 
@@ -2876,9 +3005,12 @@ def process_karma(db, client, now=None):
         db.execute("UPDATE karma_kayit SET durum = 'atlandi', gerekce = 'bayat' WHERE durum = 'aday' AND created_at < ?",
                    (now - KARMA_BAYAT,))
     rows = db.execute(
+        # Adaylar kanallar arasında sırayla alınır: tek bir kanaldaki aday seli diğer kanalları bekletmez.
         "SELECT k.*, m.content, u.first_seen, u.verified, u.badges FROM karma_kayit k "
-        "JOIN chat_messages m USING (message_id) JOIN chat_users u ON u.user_id = k.user_id "
-        "WHERE k.durum = 'aday' ORDER BY k.created_at LIMIT ?", (karma.GRUP,)).fetchall()
+        "JOIN chat_messages m ON m.message_id = k.message_id JOIN chat_users u ON u.user_id = k.user_id "
+        "JOIN (SELECT message_id, ROW_NUMBER() OVER (PARTITION BY broadcaster_id ORDER BY created_at) AS sira "
+        "FROM karma_kayit WHERE durum = 'aday') s ON s.message_id = k.message_id "
+        "WHERE k.durum = 'aday' ORDER BY s.sira, k.created_at LIMIT ?", (karma.GRUP,)).fetchall()
     if not rows:
         return False
     day = time.strftime("%Y-%m-%d", time.gmtime(now))
@@ -2903,12 +3035,28 @@ def process_karma(db, client, now=None):
                    "mesaj = mesaj + excluded.mesaj, girdi = girdi + excluded.girdi, cikti = cikti + excluded.cikti",
                    (day, dolar, mesaj, girdi, (usage or {}).get("cikti", 0)))
 
+    kullanimlar, reddedilen = [], set()
+
+    def sor(parca):
+        # Tek bir mesaj yüzünden model yanıtı reddederse ya da yanıt okunamazsa grubun tamamı düşmesin: grup ikiye
+        # bölünüp yeniden sorulur, böylece yalnızca sorunlu mesaj atlanır. İstek sayısı KARMA_BOLME ile sınırlıdır.
+        sonuc, usage, red = karma.sor(client, parca)     # ağ isteği: işlem (transaction) dışında
+        kullanimlar.append(usage)
+        if (red or not sonuc) and len(parca) > 1 and len(kullanimlar) < KARMA_BOLME:
+            orta = len(parca) // 2
+            return {**sor(parca[:orta]), **sor(parca[orta:])}
+        if red:
+            reddedilen.update(o["i"] for o in parca)
+        return sonuc
+
     try:
-        sonuclar, usage, reddedildi = karma.sor(client, ogeler)     # ağ isteği: işlem (transaction) dışında
+        sonuclar = sor(ogeler)
     except Exception:
         # Zaman aşımı ya da kopan bağlantıda istek yine de ücretlendirilmiş olabilir: tahmini tutar tavana
         # sayılır ki art arda başarısız denemeler tavanı fark ettirmeden aşmasın. Adaylar sonra yeniden denenir.
         with transaction(db):
+            for usage in kullanimlar:
+                harca(karma.maliyet(usage), 0, usage)
             harca(karma.tahmini_maliyet(ogeler), 0)
         raise
     with transaction(db):
@@ -2916,7 +3064,7 @@ def process_karma(db, client, now=None):
             s = sonuclar.get(o["i"])
             if s is None:
                 db.execute("UPDATE karma_kayit SET durum = 'atlandi', gerekce = ? WHERE message_id = ?",
-                           ("reddedildi" if reddedildi else "yanıt yok", r["message_id"]))
+                           ("reddedildi" if o["i"] in reddedilen else "yanıt yok", r["message_id"]))
                 continue
             guven = s.get("guven") if isinstance(s.get("guven"), int) else 50
             gruplar = set(json.loads(r["gruplar"]))
@@ -2927,7 +3075,8 @@ def process_karma(db, client, now=None):
                        "WHERE message_id = ?",
                        (json.dumps(etiketler), json.dumps(seviyeler), max(0, min(100, guven)),
                         str(s.get("gerekce", ""))[:200], r["message_id"]))
-        harca(karma.maliyet(usage), len(rows), usage)
+        for sira, usage in enumerate(kullanimlar):
+            harca(karma.maliyet(usage), 0 if sira else len(rows), usage)
     return True
 
 
@@ -3061,7 +3210,21 @@ def preview_lang(header):
 
 def log_path(path):
     """Günlüğe yazılacak yol: sorgu dizgesi (OAuth kodu) ve kullanıcı kartından sorulan ad çıkarılır."""
-    return re.sub(r"/users/[^/]+/", "/users/*/", path.split("?")[0])
+    return log_safe(re.sub(r"/users/[^/]+/", "/users/*/", path.split("?")[0]))
+
+
+def log_safe(text):
+    """İstemcinin yazdığı metin günlüğe sahte satır ya da uçbirim kaçış dizisi sokamasın."""
+    return re.sub(r"[^\x21-\x7e]", "?", text)[:200]
+
+
+def body_length(value):
+    """Content-Length başlığının değeri; geçersizse -1.
+
+    Yalnızca ASCII rakamlar: str.isdigit() "²" gibi karakterleri de rakam sayar ama int() onları çeviremez;
+    istek yanıtsız kalıp günlüğe hata dökümü düşerdi.
+    """
+    return int(value) if value.isascii() and value.isdigit() else -1
 
 
 class Deadlines:
@@ -3106,6 +3269,9 @@ class Deadlines:
 DEADLINES = Deadlines()
 
 
+ACTIVE = {}                      # adres -> o adresin sürmekte olan istek sayısı
+
+
 class Server(ThreadingHTTPServer):
     """Aynı anda açık bağlantı sayısı sınırlı sunucu: her bağlantı bir iş parçacığı ve bir SQLite bağlantısıdır."""
     daemon_threads = True
@@ -3135,8 +3301,12 @@ class Handler(BaseHTTPRequestHandler):
     def handle_one_request(self):
         # Açık bağlantıda yeni istek beklemek 30 saniyelik soket zaman aşımına tabidir; ilk bayt gelince
         # istek satırı ve başlıkların tamamı HEADER_DEADLINE içinde bitmelidir.
+        # İlk bayt da HEADER_DEADLINE içinde gelmelidir: bağlantılar tek isteklidir (HTTP/1.0), hiçbir şey
+        # yollamadan bekleyen bağlantı 30 saniye boyunca bir yuva tutmasın.
         try:
+            self.connection.settimeout(HEADER_DEADLINE)
             started = self.rfile.peek(1)
+            self.connection.settimeout(self.timeout)
         except OSError:
             started = b""
         if not started:
@@ -3161,8 +3331,8 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def read_body(self, length):
-        DEADLINES.arm(self.connection, BODY_DEADLINE)
+    def read_body(self, length, deadline=BODY_DEADLINE):
+        DEADLINES.arm(self.connection, deadline)
         try:
             raw = self.rfile.read(length)
         except OSError:
@@ -3176,7 +3346,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Sorgu dizgesinde OAuth kodu taşındığı için yalnızca yolu yaz.
-        print(f"{self.command} {log_path(self.path)} -> {args[1] if len(args) > 1 else ''}")
+        print(f"{log_safe(self.command or '-')} {log_path(self.path)} -> {args[1] if len(args) > 1 else ''}")
 
     def send_json(self, status, payload=None, location=None):
         payload = localize_payload(payload, pick_lang(self.headers.get("Accept-Language")))
@@ -3246,6 +3416,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_response(raw)
 
     def dispatch(self):
+        """Bir adresin aynı anda süren istek sayısını sınırlar, sonra isteği işler.
+
+        Sınır olmadan tek bir adres, gövdesini yavaş yollayan bağlantılarla bütün yuvaları (MAX_CONNECTIONS) tutabilir.
+        Kick olayları az sayıda adresten yoğun gelebildiği için webhook'un payı daha geniştir, ama yuvaların
+        yarısını aşamaz; API'ye her zaman yer kalır.
+        """
+        ip = self.client_ip()
+        webhook = self.command == "POST" and self.path.split("?")[0] == "/kick/webhook"
+        limit = max(MAX_CONNECTIONS_PER_IP, MAX_CONNECTIONS // 2) if webhook else MAX_CONNECTIONS_PER_IP
+        with LOGIN_LOCK:
+            busy = ACTIVE.get(ip, 0) >= limit
+            if not busy:
+                ACTIVE[ip] = ACTIVE.get(ip, 0) + 1
+        if busy:
+            self.close_connection = True     # gövde okunmaz
+            return self.send_json(429, {"error": "Çok hızlı istek gönderiyorsun; bir dakika sonra tekrar dene"})
+        try:
+            return self.route()
+        finally:
+            with LOGIN_LOCK:
+                ACTIVE[ip] -= 1
+                if not ACTIVE[ip]:
+                    del ACTIVE[ip]
+
+    def route(self):
         url = urllib.parse.urlsplit(self.path)
         # HEAD, GET ile aynı yoldan geçer, yalnızca gövdesiz döner (izleme servisleri /health'i böyle yoklar).
         verb = "GET" if self.command == "HEAD" else self.command
@@ -3255,8 +3450,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.kick_webhook()
         query = dict(urllib.parse.parse_qsl(url.query))
         db = connect()
-        raw_length = self.headers.get("Content-Length") or "0"
-        unread = int(raw_length) if raw_length.isdigit() else -1   # gövdenin henüz okunmamış baytları
+        unread = body_length(self.headers.get("Content-Length") or "0")   # gövdenin henüz okunmamış baytları
         try:
             for method, pattern, fn, needs_auth in ROUTES:
                 match = re.fullmatch(pattern, url.path)
@@ -3284,6 +3478,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "Geçersiz istek")
                 if unread > MAX_BODY_BYTES:
                     raise ApiError(413, "İstek çok büyük")
+                if unread and not needs_auth:
+                    # Oturumsuz uçların hiçbiri gövde almaz; yavaş yollanan bir gövde beklenmez.
+                    unread = 0
+                    self.close_connection = True
+                    raise ApiError(400, "Geçersiz istek")
                 if unread:
                     length, unread = unread, 0
                     try:
@@ -3308,12 +3507,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def kick_webhook(self):
         """Kick olay bildirimi: oturum yok, imza gövdenin ham baytları üzerinden doğrulanır."""
-        raw_length = self.headers.get("Content-Length") or ""
-        if not raw_length.isdigit() or int(raw_length) > MAX_BODY_BYTES:
+        length = body_length(self.headers.get("Content-Length") or "")
+        if length < 0 or length > MAX_BODY_BYTES:
             self.close_connection = True
-            return self.send_json(413 if raw_length.isdigit() else 400)
+            return self.send_json(400 if length < 0 else 413)
         try:
-            raw = self.read_body(int(raw_length))
+            raw = self.read_body(length, WEBHOOK_DEADLINE)
         except ApiError:
             return self.send_json(400)
         try:
@@ -3341,6 +3540,26 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_HEAD = do_POST = do_PATCH = do_DELETE = dispatch
 
 
+def local_server():
+    """PUBLIC_URL bu bilgisayarı mı gösteriyor (yerel deneme)?"""
+    host = urllib.parse.urlsplit(CFG["public_url"]).hostname or ""
+    return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+
+
+def check_extension_ids():
+    """Herkese açık sunucu, hangi eklentilerin giriş başlatabileceği belirtilmeden açılmaz.
+
+    Kısıt yokken herhangi bir tarayıcı eklentisi kendi dönüş adresiyle giriş başlatıp oturum anahtarını alabilir;
+    kullanıcı Kick'te gerçek Magnetosphere onayını görür. Yerel denemede yalnızca uyarı verilir."""
+    if CFG["extension_ids"]:
+        return
+    if not local_server() and os.environ.get("ALLOW_ANY_EXTENSION") != "1":
+        raise SystemExit("HATA: PUBLIC_URL bu bilgisayarın dışında bir adres ama ALLOWED_EXTENSION_IDS tanımlı değil; "
+                         "her eklenti giriş başlatıp oturum anahtarı alabilirdi. İzin verilen eklenti kimliklerini "
+                         ".env'ye yazın (bkz. .env.example). Bilerek kısıtsız çalıştırmak için ALLOW_ANY_EXTENSION=1.")
+    print("UYARI: ALLOWED_EXTENSION_IDS tanımlı değil, her extension kimliğinden giriş kabul ediliyor.")
+
+
 def check_token_key():
     """Herkese açık sunucu tokenları düz metin saklayarak açılmaz; bu bilgisayardaki denemede yalnızca uyarı.
 
@@ -3348,24 +3567,30 @@ def check_token_key():
     herkese açıktır."""
     if CFG["token_key"]:
         return
-    host = urllib.parse.urlsplit(CFG["public_url"]).hostname or ""
-    local = host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
-    if not local and os.environ.get("ALLOW_PLAINTEXT_TOKENS") != "1":
+    if not local_server() and os.environ.get("ALLOW_PLAINTEXT_TOKENS") != "1":
         raise SystemExit("HATA: PUBLIC_URL bu bilgisayarın dışında bir adres ama TOKEN_ENCRYPTION_KEY tanımlı değil; Kick "
                          "tokenları düz metin saklanırdı. Anahtar üretip .env'ye yazın (bkz. .env.example). "
                          "Bilerek şifresiz çalıştırmak için ALLOW_PLAINTEXT_TOKENS=1.")
     print("UYARI: TOKEN_ENCRYPTION_KEY tanımlı değil, Kick tokenları veritabanında düz metin duruyor.")
 
 
-def main():
-    check_token_key()
-    init_db()
-    if not CFG["extension_ids"]:
-        print("UYARI: ALLOWED_EXTENSION_IDS tanımlı değil, her extension kimliğinden giriş kabul ediliyor.")
-    # Sunucu iş sürerken kapandıysa yarım kalan kayıtlar sıraya geri döner.
+def recover_interrupted():
+    """Sunucu iş sürerken kapandıysa yarım kalan kayıtlar sıraya geri döner.
+
+    Otomatik çapraz ban işleri de: yoksa o an uygulanmakta olan ban diğer kanallara hiç yayılmaz ve kimse fark
+    etmez. Yeniden uygulamak zararsızdır; ban zaten tutmuş kanallara ikinci kez gitmez.
+    """
     db = connect()
     db.execute("UPDATE queue SET status = 'pending' WHERE status = 'working'")
+    db.execute("UPDATE autoban_jobs SET status = 'pending' WHERE status = 'working'")
     db.close()
+
+
+def main():
+    check_token_key()
+    check_extension_ids()
+    init_db()
+    recover_interrupted()
     for _ in range(CFG["queue_workers"]):
         threading.Thread(target=queue_worker, daemon=True).start()
     threading.Thread(target=stats_worker, daemon=True).start()
