@@ -113,3 +113,19 @@ Build instructions: requires only Python 3.10+ (standard library, no dependencie
 python3 tools/paketle.py --firefox
 The package is written to dist/magnetosphere-0.22.2-firefox.zip.
 ```
+
+## 0.22.3 sürüm notları (Release notes)
+
+```text
+Automatic cross-ban is no longer experimental. It is still off by default; the team owner turns it on in the Team tab. Also includes 0.22.2: a ban whose removal was cut short by Kick's rate limit stays on the List and can be retried, and only the team owner can delete the history.
+```
+
+## 0.22.3 inceleyici notu (Notes to Reviewer)
+
+```text
+Changes since 0.22.2: text and layout only (panel.html, panel.css, i18n.js, notes.js): the "Experimental" label and note on the automatic cross-ban card are removed. No new permissions, no new content scripts, no new data collection.
+
+Build instructions: requires only Python 3.10+ (standard library, no dependencies). Unzip the source archive, then from its root run:
+python3 tools/paketle.py --firefox
+The package is written to dist/magnetosphere-0.22.3-firefox.zip.
+```

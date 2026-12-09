@@ -487,10 +487,8 @@ dialog p { margin-bottom: 14px; font-size: 14px; overflow-wrap: anywhere; }
 .announce > .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--warn); }
 .announce span { flex: 1; min-width: 0; }
 .announce a { white-space: nowrap; }
-/* Deneysel etiketi */
+/* Deneysel etiketi (sürüm notlarında) */
 .tag.beta { margin-inline-start: 6px; background: var(--raised); color: var(--muted); }
-h3 .tag.beta { font-size: 10.5px; }
-.beta-note { margin: 0; padding: 6px 9px; border-radius: 5px; background: var(--raised); color: var(--muted); }
 /* Ayarlar > Hesap: çıkış satırı */
 .account-row { align-items: center; margin-bottom: 8px; }
 .account-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; }

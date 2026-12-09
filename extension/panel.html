@@ -324,14 +324,13 @@
         <!-- Otomatik çapraz ban: tek seçim (kapalı / önizleme / açık); ince ayarlar katlanmış durur.
              Durumu herkes görür, yalnızca sahip değiştirir; her üye kendi yetkisinin kullanılmasına kendisi izin verir. -->
         <div id="autoban-card" class="card autoban" hidden>
-          <h3 data-i18n="autobanTitle"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Otomatik çapraz ban<span class="tag beta" data-i18n="experimental">Deneysel</span></h3>
+          <h3 data-i18n="autobanTitle"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Otomatik çapraz ban</h3>
           <p class="muted small" data-i18n="autobanNote">Ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına da kendiliğinden uygulanır.</p>
           <div id="autoban-mode" class="segmented" role="radiogroup" aria-label="Otomatik çapraz ban" data-i18n-aria="autobanTitle">
             <label><input type="radio" name="autoban-mode" value="off"><span data-i18n="autobanModeOff">Kapalı</span></label>
             <label><input type="radio" name="autoban-mode" value="preview"><span data-i18n="autobanModePreview">Önizleme</span></label>
             <label><input type="radio" name="autoban-mode" value="on"><span data-i18n="autobanModeOn">Açık</span></label>
           </div>
-          <p class="beta-note small" data-i18n="experimentalNote">Deneysel özellik: davranışı değişebilir ya da ileride kaldırılabilir.</p>
           <p id="autoban-status" class="small"></p>
           <button type="button" id="autoban-preview-show" class="ghost small" hidden data-i18n="autobanPreviewShow">Listeyi gör</button>
           <ul id="autoban-preview" class="autoban-list" hidden></ul>

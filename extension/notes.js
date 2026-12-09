@@ -3,6 +3,39 @@
 // Yeni sürümde buraya bir kayıt eklenir; kullanıcı açana kadar zilde nokta yanar.
 const RELEASE_NOTES = [
   {
+    version: "0.22.3",
+    date: "2026-12-09",
+    items: {
+      tr: [
+        ["Otomatik çapraz ban artık deneysel değil", "Ekip sekmesindeki otomatik çapraz ban kalıcı bir özellik oldu. Varsayılan olarak kapalıdır; ekip sahibi açar."],
+      ],
+      en: [
+        ["Automatic cross-ban is no longer experimental", "Automatic cross-ban in the Team tab is now a regular feature. It is off by default; the team owner turns it on."],
+      ],
+      de: [
+        ["Automatischer Kreuzbann nicht mehr experimentell", "Der automatische Kreuzbann im Tab Team ist jetzt eine reguläre Funktion. Er ist standardmäßig aus; der Teambesitzer schaltet ihn ein."],
+      ],
+      es: [
+        ["El baneo cruzado automático ya no es experimental", "El baneo cruzado automático de la pestaña Equipo ya es una función estable. Viene desactivado; lo activa el dueño del equipo."],
+      ],
+      fr: [
+        ["Le ban croisé automatique n'est plus expérimental", "Le ban croisé automatique de l'onglet Équipe est désormais une fonctionnalité à part entière. Il est désactivé par défaut ; le propriétaire de l'équipe l'active."],
+      ],
+      id: [
+        ["Ban silang otomatis tidak lagi eksperimental", "Ban silang otomatis di tab Tim kini menjadi fitur tetap. Fitur ini mati secara bawaan; pemilik tim yang menyalakannya."],
+      ],
+      pt: [
+        ["O ban cruzado automático não é mais experimental", "O ban cruzado automático da aba Equipe agora é um recurso definitivo. Ele vem desligado; o dono da equipe é quem liga."],
+      ],
+      ru: [
+        ["Автоматический кросс-бан больше не экспериментальный", "Автоматический кросс-бан на вкладке «Команда» стал обычной функцией. По умолчанию он выключен; включает его владелец команды."],
+      ],
+      ar: [
+        ["الحظر المتبادل التلقائي لم يعد تجريبيًا", "أصبح الحظر المتبادل التلقائي في تبويب الفريق ميزة ثابتة. وهو معطّل افتراضيًا، ويشغّله مالك الفريق."],
+      ],
+    },
+  },
+  {
     version: "0.22.2",
     date: "2026-12-08",
     items: {
