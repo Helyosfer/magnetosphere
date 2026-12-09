@@ -71,7 +71,7 @@ Adını, Dünya'yı güneş rüzgârına karşı koruyan manyetik kalkandan (man
 | **Yayıncı yetkisi paylaşımı** | Ekipteki bir yayıncı isterse kendi kanalındaki ban yetkisini ekibin kullanımına açar; bu kararı yalnızca kendisi verir. |
 | **Yanlış ban koruması** | Ekipte ban yetkisi olan üyeler ve ekipteki yayıncılar banlanamaz. |
 | **Hesap ve ekip yönetimi** | Ekipten ayrılma, sahipliği devretme, ekibi ve hesabı silme; hepsi panelden. |
-| **Otomatik çapraz ban** | Ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına da uygulanabilir. Ekip sekmesinden açılır; varsayılan olarak kapalıdır. |
+| **Otomatik çapraz ban** | Ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına da uygulanabilir. Varsayılan olarak açıktır; banların taşınması için en az bir üyenin Ekip sekmesinden kendi yetkisini açması gerekir. Ekip sahibi kapatabilir. |
 | **Tema seçimi** | Ayarlar'dan Sade ya da Aurora temasını seçebilirsin. |
 | **9 dil** | Türkçe, İngilizce, Almanca, İspanyolca, Fransızca, Endonezce, Portekizce, Rusça ve Arapça. Panel tarayıcının diliyle açılır; tarayıcının dili bunlardan biri değilse İngilizce. Başlıktaki dişliyle açılan **Ayarlar**'dan değiştirilebilir; Arapçada panel sağdan sola dizilir. Sunucunun hata mesajları ve davet sayfası da seçilen dilde gelir. |
 

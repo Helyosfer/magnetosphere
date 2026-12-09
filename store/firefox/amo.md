@@ -30,7 +30,7 @@ You can use Magnetosphere on your own and set up your ban list without inviting 
 
 FEATURES
 • Ban across channels: Ban permanently on every channel in one go, or time a user out for 10 minutes, 1 hour, 1 day or 7 days.
-• Automatic cross-ban: A ban issued on Kick in one of the team's channels can also be applied to the team's other channels. Turn it on in the Team tab; it is off by default.
+• Automatic cross-ban: A ban issued on Kick in one of the team's channels can also be applied to the team's other channels. It is on by default; at least one member has to allow their own permission in the Team tab, and the team owner can turn it off.
 • Bulk ban: Paste usernames or upload them from a .txt, .csv or .json file (up to 6,000 names at once).
 • Runs in the background: Long lists keep being processed on the server, even if you close the panel or the browser.
 • List and history: See permanent bans and active timeouts under List, and removed bans and ended timeouts under History. Who placed each ban, when, why and on which channels is recorded.

@@ -2249,6 +2249,29 @@ class CrossBanTest(unittest.TestCase):
             db.execute("DELETE FROM karma_harcama")
             db.close()
 
+    def test_autoban_default_on(self):
+        """Varsayılan özellik geçişi: kapalı ekiplerde bir kez açılır; önizleme, olay toplamayı kapatan ekip ve
+        geçişten sonra kapatan sahibin seçimi korunur."""
+        db = app.connect()
+        try:
+            ids = []
+            db.execute("INSERT OR IGNORE INTO users (id, name, access_token, refresh_token, expires_at) "
+                       "VALUES (9101, 'gecis-sahibi', '', '', 0)")
+            for name, autoban, collect in (("gecis-kapali", 0, 1), ("gecis-onizleme", 1, 1), ("gecis-toplamasiz", 0, 0)):
+                ids.append(db.execute("INSERT INTO teams (name, invite_code, owner_id, autoban, collect) "
+                                      "VALUES (?, ?, 9101, ?, ?)", (name, name, autoban, collect)).lastrowid)
+            db.execute("DELETE FROM server_state WHERE key = 'autoban_default_on'")
+            app.init_db()
+            modes = lambda: [db.execute("SELECT autoban FROM teams WHERE id = ?", (i,)).fetchone()[0] for i in ids]
+            self.assertEqual(modes(), [2, 1, 0])
+            db.execute("UPDATE teams SET autoban = 0 WHERE id = ?", (ids[0],))   # sahip sonradan kapattı
+            app.init_db()
+            self.assertEqual(modes(), [0, 1, 0])
+        finally:
+            db.execute(f"DELETE FROM teams WHERE id IN ({','.join('?' * len(ids))})", ids)
+            db.execute("DELETE FROM users WHERE id = 9101")
+            db.close()
+
     def test_batched_cleanup(self):
         """Arka plan silmesi ve örnekleme kısa parçalarla yapılır; parça aynı saniyedeki mesajları bölmez."""
         saved = app.BATCH_ROWS, app.BATCH_PAUSE
@@ -2436,7 +2459,10 @@ class CrossBanTest(unittest.TestCase):
         self.assertEqual(settings(sahip, {"autoban_sources": ["kanal-bir"]}), 400)
         self.assertEqual(call(self.base, "POST", f"/teams/{tid}/autoban-lend", izleyici, {"lend": True})[0], 403)
         self.assertEqual(call(self.base, "GET", f"/teams/{tid}/autoban/preview", izleyici)[0], 403)
-        self.assertEqual((info()["autoban_mode"], info()["autoban_helpers"]), ("off", 0))
+        # Yeni ekipte açık başlar; yetkisini açan üye yokken hiçbir ban yayılmaz.
+        self.assertEqual((info()["autoban_mode"], info()["autoban_helpers"]), ("on", 0))
+        self.assertEqual(settings(sahip, {"autoban_mode": "off"}), 200)
+        self.assertEqual(info()["autoban_mode"], "off")
 
         app.PUBLIC_KEY.update(key=None, fetched=0)
         app.CFG["collect_events"] = True

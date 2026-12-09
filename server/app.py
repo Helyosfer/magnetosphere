@@ -85,7 +85,7 @@ CFG = {
     "karma_ekipler": {int(x) for x in os.environ.get("KARMA_EKIPLER", "").split(",") if x.strip().isdigit()},
 }
 
-VERSION = "0.16.1"
+VERSION = "0.16.2"
 SCOPES = "user:read channel:read moderation:ban"
 # Tarayıcının identity.getRedirectURL() adresi; yolda yalnızca güvenli karakterler (satır sonu ve boşluk yok).
 # Chrome: extension kimliği alt alan adıdır. Firefox: alt alan adı, eklenti kimliğinin (gecko id) SHA-1 özetidir;
@@ -284,6 +284,11 @@ CREATE TABLE IF NOT EXISTS sample_state (
     key TEXT PRIMARY KEY,
     value INTEGER NOT NULL
 );
+-- Bir kez yapılan veri geçişlerinin işaretleri.
+CREATE TABLE IF NOT EXISTS server_state (
+    key TEXT PRIMARY KEY,
+    value INTEGER NOT NULL
+);
 -- Günlük toplam sayılar (büyümeyi ölçmek için). Kişi, ekip ya da kanal bilgisi yok; ekip silinse de kalır.
 -- Akış sayıları (ban, yeni_ekip ...) gün içinde artar; "durum_" ile başlayanlar o günün son anlık değeridir.
 -- Otomatik çapraz ban: ekip kanallarından birinde Kick'te atılan ban, ekibin diğer kanallarına uygulanır.
@@ -435,7 +440,7 @@ def init_db():
     # Sohbet olaylarının toplanması ekip başına kapatılabilir; açık başlar.
     if "collect" not in [c["name"] for c in db.execute("PRAGMA table_info(teams)")]:
         db.execute("ALTER TABLE teams ADD COLUMN collect INTEGER NOT NULL DEFAULT 1")
-    # Otomatik çapraz ban: ekip sahibi açar (kapalı başlar); üye kendi yetkisinin kullanılmasına izin verir.
+    # Otomatik çapraz ban: yeni ekiplerde açık başlar, sahip kapatabilir; üye kendi yetkisinin kullanılmasına izin verir.
     team_columns = [c["name"] for c in db.execute("PRAGMA table_info(teams)")]
     if "autoban" not in team_columns:
         db.execute("ALTER TABLE teams ADD COLUMN autoban INTEGER NOT NULL DEFAULT 0")   # 0 kapalı, 1 önizleme, 2 açık
@@ -448,6 +453,14 @@ def init_db():
         db.execute("ALTER TABLE teams ADD COLUMN autoban_outsiders INTEGER NOT NULL DEFAULT 0")
     if "autoban_lend" not in [c["name"] for c in db.execute("PRAGMA table_info(members)")]:
         db.execute("ALTER TABLE members ADD COLUMN autoban_lend INTEGER NOT NULL DEFAULT 0")
+    # 0.16.2: otomatik çapraz ban varsayılan özellik oldu. Kapalı olan ekiplerde bir kez açılır; önizlemeyi seçen ya
+    # da olay toplamayı kapatan ekiplere dokunulmaz. Sonradan kapatan sahibin seçimi korunur (işaret bir kez yazılır).
+    if not db.execute("SELECT 1 FROM server_state WHERE key = 'autoban_default_on'").fetchone():
+        opened = db.execute("UPDATE teams SET autoban = 2, autoban_paused_at = NULL "
+                            "WHERE autoban = 0 AND collect = 1").rowcount
+        db.execute("INSERT INTO server_state (key, value) VALUES ('autoban_default_on', ?)", (int(time.time()),))
+        if opened:
+            print(f"Otomatik çapraz ban {opened} ekipte açıldı (varsayılan özellik)")
     if "auto_source" not in [c["name"] for c in db.execute("PRAGMA table_info(bans)")]:
         db.execute("ALTER TABLE bans ADD COLUMN auto_source TEXT")
     # Kanal başına karma ayarı: seçilen sıkılık katmanı (boş = önerilen) ve etiket başına eşikler (JSON).
@@ -1267,7 +1280,8 @@ def team_create(req):
         if owned >= MAX_TEAMS_OWNED:
             raise ApiError(400, f"En fazla {MAX_TEAMS_OWNED} ekip kurabilirsin; kullanmadığın bir ekibi silip tekrar dene")
         bump(req.db, "yeni_ekip")
-        cur = req.db.execute("INSERT INTO teams (name, invite_code, invite_hash, owner_id) VALUES (?,?,?,?)",
+        # Otomatik çapraz ban açık başlar; banları yaymak için bir üyenin yetkisini açması yine gerekir.
+        cur = req.db.execute("INSERT INTO teams (name, invite_code, invite_hash, owner_id, autoban) VALUES (?,?,?,?,2)",
                              (name, seal(code), invite_hash(code), req.user["id"]))
         # Yayıncı yetkisi paylaşımı kuran için de kapalı başlar; Ekip sekmesinden kendisi açar.
         req.db.execute("INSERT INTO members (team_id, user_id, role, lend) VALUES (?,?,'owner',0)",

@@ -71,7 +71,7 @@ O nome vem do escudo magnético (a magnetosfera) que protege a Terra do vento so
 | **Compartilhamento da permissão de streamer** | Se um streamer da equipe quiser, ele libera a permissão de ban do próprio canal para a equipe; só ele mesmo toma essa decisão. |
 | **Proteção contra ban por engano** | Membros da equipe com permissão de ban e os streamers da equipe não podem ser banidos. |
 | **Gerenciamento de conta e equipe** | Sair da equipe, transferir a posse, excluir a equipe e a conta; tudo pelo painel. |
-| **Ban cruzado automático** | Um ban aplicado na Kick em um dos canais da equipe pode valer também nos outros canais da equipe. Ative na aba Equipe; vem desligado. |
+| **Ban cruzado automático** | Um ban aplicado na Kick em um dos canais da equipe pode valer também nos outros canais da equipe. Vem ligado; para que os bans sejam levados aos outros canais, pelo menos um membro precisa liberar a própria permissão na aba Equipe. O dono da equipe pode desligar. |
 | **Escolha de tema** | Escolha o tema Simples ou Aurora nas Configurações. |
 | **9 idiomas** | Turco, inglês, alemão, espanhol, francês, indonésio, português, russo e árabe. O painel abre no idioma do navegador; se o idioma do navegador não for um desses, abre em inglês. Dá para mudar em **Configurações**, aberto pela engrenagem no cabeçalho; em árabe, o painel é exibido da direita para a esquerda. As mensagens de erro do servidor e a página de convite também aparecem no idioma escolhido. |
 

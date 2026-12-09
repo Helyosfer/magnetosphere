@@ -71,7 +71,7 @@ The name comes from the magnetic shield (the magnetosphere) that protects the Ea
 | **Broadcaster permission sharing** | A broadcaster on the team can, if they choose, make the ban permission on their own channel available to the team; only they can make that decision. |
 | **Protection against wrong bans** | Members with ban permission on the team and broadcasters on the team cannot be banned. |
 | **Account and team management** | Leaving a team, transferring ownership, deleting the team and the account; all from the panel. |
-| **Automatic cross-ban** | A ban issued on Kick in one of the team's channels can also be applied to the team's other channels. Turn it on in the Team tab; it is off by default. |
+| **Automatic cross-ban** | A ban issued on Kick in one of the team's channels can also be applied to the team's other channels. On by default; for bans to be carried over, at least one member has to allow their own permission in the Team tab. The team owner can turn it off. |
 | **Theme choice** | Pick the Plain or Aurora theme in Settings. |
 | **9 languages** | Turkish, English, German, Spanish, French, Indonesian, Portuguese, Russian and Arabic. The panel opens in the browser's language; if the browser's language is not one of these, it uses English. You can change it in **Settings**, opened with the gear in the header; in Arabic the panel is laid out right to left. The server's error messages and the invite page also come in the selected language. |
 

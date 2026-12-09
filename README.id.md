@@ -71,7 +71,7 @@ Namanya diambil dari perisai magnetik (magnetosfer) yang melindungi Bumi dari an
 | **Berbagi izin streamer** | Seorang streamer di tim bisa membuka izin ban di channelnya untuk dipakai tim; hanya dia sendiri yang memutuskan ini. |
 | **Perlindungan dari salah ban** | Anggota tim yang punya izin ban dan streamer di tim tidak bisa di-ban. |
 | **Pengelolaan akun dan tim** | Keluar dari tim, memindahkan kepemilikan, menghapus tim dan akun; semuanya dari panel. |
-| **Ban silang otomatis** | Ban yang diberikan di Kick pada salah satu kanal tim bisa ikut diterapkan ke kanal tim lainnya. Aktifkan di tab Tim; bawaannya mati. |
+| **Ban silang otomatis** | Ban yang diberikan di Kick pada salah satu kanal tim bisa ikut diterapkan ke kanal tim lainnya. Bawaannya aktif; agar ban ikut diterapkan, setidaknya satu anggota harus mengizinkan izinnya sendiri di tab Tim. Pemilik tim bisa mematikannya. |
 | **Pilihan tema** | Pilih tema Polos atau Aurora di Pengaturan. |
 | **9 bahasa** | Turki, Inggris, Jerman, Spanyol, Prancis, Indonesia, Portugis, Rusia, dan Arab. Panel terbuka dengan bahasa browser; kalau bahasa browser bukan salah satunya, dipakai bahasa Inggris. Bisa diubah lewat **Pengaturan** yang dibuka dari ikon roda gigi di header; dalam bahasa Arab, panel tersusun dari kanan ke kiri. Pesan error server dan halaman undangan juga tampil dalam bahasa yang dipilih. |
 
