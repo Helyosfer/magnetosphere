@@ -2249,6 +2249,42 @@ class CrossBanTest(unittest.TestCase):
             db.execute("DELETE FROM karma_harcama")
             db.close()
 
+    def test_batched_cleanup(self):
+        """Arka plan silmesi ve örnekleme kısa parçalarla yapılır; parça aynı saniyedeki mesajları bölmez."""
+        saved = app.BATCH_ROWS, app.BATCH_PAUSE
+        app.BATCH_ROWS, app.BATCH_PAUSE = 3, 0
+        row = lambda at: {"created_at": at}
+        at = lambda parts: [([r["created_at"] for r in chunk], until) for chunk, until in parts]
+        self.assertEqual(at(app.chunks_by_time([row(x) for x in (1, 1, 2, 2, 2, 3, 4, 5)], 9)),
+                         [([1, 1, 2, 2, 2], 2), ([3, 4, 5], 9)])
+        self.assertEqual(at(app.chunks_by_time([], 9)), [([], 9)])
+
+        t = 1_900_000_000
+        db = app.connect()
+        try:
+            db.execute("DELETE FROM chat_samples")
+            db.execute("DELETE FROM sample_state")
+            db.execute("INSERT INTO chat_users (user_id, username, first_seen, last_seen, messages, verified, badges) "
+                       "VALUES (41000009, 'parcaci', ?, ?, 1, 0, '[]')", (t, t))
+            times = [t, t + 1, t + 1, t + 1, t + 2, t + 3, t + 4]
+            for i, when in enumerate(times):
+                db.execute("INSERT INTO chat_messages (message_id, broadcaster_id, user_id, content, created_at) "
+                           "VALUES (?,?,?,?,?)", (f"p{i}", 998, 41000009, f"mesaj {i}", when))
+            cutoff = t + 4 * 86400 - app.SAMPLE_DELAY
+            self.assertEqual(app.anonymize_events(db, now=t + 4 * 86400), len(times))
+            self.assertEqual(db.execute("SELECT value FROM sample_state WHERE key = 'done_until'").fetchone()[0], cutoff)
+            self.assertEqual(app.anonymize_events(db, now=t + 4 * 86400), 0)
+            # 7 satır, 3'lük parçalarla silinir.
+            self.assertEqual(app.delete_in_batches(db, "chat_messages", "broadcaster_id = ?", (998,)), len(times))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM chat_messages WHERE broadcaster_id = 998").fetchone()[0], 0)
+        finally:
+            app.BATCH_ROWS, app.BATCH_PAUSE = saved
+            for sql in ("DELETE FROM chat_samples", "DELETE FROM sample_state",
+                        "DELETE FROM chat_messages WHERE broadcaster_id = 998",
+                        "DELETE FROM chat_users WHERE user_id = 41000009"):
+                db.execute(sql)
+            db.close()
+
     def test_anonymize_events(self):
         # Metin temizliği: bağlantı, e-posta, bahsetme, telefon, bilinen ad ve kanal adı çıkar; emote kimliği atılır.
         self.assertEqual(

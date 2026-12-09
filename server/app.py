@@ -2868,27 +2868,50 @@ def sync_subscriptions(db):
             print(f"Kick aboneliği açılamadı (kanal {channel}): {status} {errors or payload.get('message', '')}")
 
 
+# Arka plan silmesi ve örnekleme küçük parçalarla yapılır. Tek işlemde on binlerce satır silmek yazma kilidini
+# dakikaya yakın tutuyor, o arada gelen ban ve ayar istekleri 30 saniye bekleyip "database is locked" ile düşüyordu.
+BATCH_ROWS = 1000      # bir işlemde silinen ya da örneğe alınan en fazla satır
+BATCH_PAUSE = 0.05     # parçalar arasında kilit bırakılır; bekleyen istekler araya girer (saniye)
+
+
+def delete_in_batches(db, table, where, args=()):
+    """`where` koşulunu tutan satırları parça parça siler; silinen satır sayısını döndürür."""
+    total = 0
+    while True:
+        with transaction(db):
+            n = db.execute(f"DELETE FROM {table} WHERE rowid IN "
+                           f"(SELECT rowid FROM {table} WHERE {where} LIMIT {BATCH_ROWS})", args).rowcount
+        total += n
+        if n < BATCH_ROWS:
+            return total
+        time.sleep(BATCH_PAUSE)
+
+
 def prune_events(db, now=None):
-    """Süresi dolan mesajları ve artık toplanmayan kanalların bütün verisini siler."""
+    """Süresi dolan mesajları ve artık toplanmayan kanalların bütün verisini siler.
+
+    Her silme ayrı ve kısa işlemlerdir; yarıda kesilirse kalan satırlar bir sonraki turda silinir.
+    Türetilmiş kayıtlar (kullanıcı özetleri) en sonda silinir ki kaynağı silinmemiş özet gitmesin.
+    """
     now = int(now or time.time())
+    expired = now - CFG["chat_retention_days"] * 86400
     # Abonelik sınırına (MAX_CHAT_SUBSCRIPTIONS) sığmayan kanal "artık toplanmayan" kanal değildir: hâlâ toplamayı
     # kapatmamış bir ekiptedir ve verisi silinmez. Yoksa sınırı dolduran biri başka ekiplerin kayıtlarını sildirirdi.
     gone = ("broadcaster_id NOT IN (SELECT c.broadcaster_id FROM channels c JOIN teams t ON t.id = c.team_id "
             "WHERE t.collect = 1)")
-    with transaction(db):
-        db.execute("DELETE FROM chat_messages WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
-        db.execute("DELETE FROM karma_kayit WHERE created_at < ?", (now - CFG["chat_retention_days"] * 86400,))
-        db.execute("DELETE FROM autoban_jobs WHERE (status = 'preview' AND created_at < ?) OR created_at < ?",
-                   (now - 7 * 86400, now - 30 * 86400))
-        for table in ("chat_messages", "chat_user_channels", "channel_bans", "karma_kayit"):
-            db.execute(f"DELETE FROM {table} WHERE {gone}")
-        if not CFG["collect_chat"]:
-            # Sohbet toplanmıyorsa kullanıcı özetleri de son mesajla birlikte, saklama süresi dolunca silinir.
-            db.execute("DELETE FROM chat_user_channels WHERE last_seen < ?", (now - CFG["chat_retention_days"] * 86400,))
-        db.execute("DELETE FROM chat_users WHERE user_id NOT IN (SELECT user_id FROM chat_user_channels)")
-        # Ekipten çıkarılan kanalın otomatik ban kayıtları (yasaklanan ve yasaklayan adları) da kalmaz.
-        db.execute("DELETE FROM autoban_jobs WHERE NOT EXISTS (SELECT 1 FROM channels c WHERE "
-                   "c.team_id = autoban_jobs.team_id AND c.broadcaster_id = autoban_jobs.broadcaster_id)")
+    delete_in_batches(db, "chat_messages", "created_at < ?", (expired,))
+    delete_in_batches(db, "karma_kayit", "created_at < ?", (expired,))
+    delete_in_batches(db, "autoban_jobs", "(status = 'preview' AND created_at < ?) OR created_at < ?",
+                      (now - 7 * 86400, now - 30 * 86400))
+    for table in ("chat_messages", "chat_user_channels", "channel_bans", "karma_kayit"):
+        delete_in_batches(db, table, gone)
+    if not CFG["collect_chat"]:
+        # Sohbet toplanmıyorsa kullanıcı özetleri de son mesajla birlikte, saklama süresi dolunca silinir.
+        delete_in_batches(db, "chat_user_channels", "last_seen < ?", (expired,))
+    delete_in_batches(db, "chat_users", "user_id NOT IN (SELECT user_id FROM chat_user_channels)")
+    # Ekipten çıkarılan kanalın otomatik ban kayıtları (yasaklanan ve yasaklayan adları) da kalmaz.
+    delete_in_batches(db, "autoban_jobs", "NOT EXISTS (SELECT 1 FROM channels c WHERE "
+                      "c.team_id = autoban_jobs.team_id AND c.broadcaster_id = autoban_jobs.broadcaster_id)")
 
 
 SAMPLE_DELAY = 2 * 86400       # mesaj, bandan haberdar olmak için bu kadar bekledikten sonra örneğe alınır
@@ -2957,26 +2980,55 @@ def anonymize_events(db, now=None):
         "SELECT m.*, u.first_seen, u.badges, u.verified FROM chat_messages m JOIN chat_users u USING (user_id) "
         "WHERE m.created_at > ? AND m.created_at <= ? ORDER BY m.created_at", (start, cutoff)).fetchall()
     added = 0
-    with transaction(db):
-        for m in rows:
-            badges = json.loads(m["badges"])
-            if "bot" in badges or not EMOTE_RE.sub("", m["content"]).strip():
-                continue
-            nth = db.execute("SELECT COUNT(*) FROM chat_messages WHERE user_id = ? AND broadcaster_id = ? "
-                             "AND created_at <= ?", (m["user_id"], m["broadcaster_id"], m["created_at"])).fetchone()[0]
-            ban = db.execute("SELECT reason FROM channel_bans WHERE user_id = ? AND created_at >= ? AND created_at <= ? "
-                             "ORDER BY created_at LIMIT 1",
-                             (m["user_id"], m["created_at"], m["created_at"] + BAN_WINDOW)).fetchone()
-            stamp = time.gmtime(m["created_at"])
-            db.execute(
-                "INSERT INTO chat_samples (day, hour, text, nth, minutes_seen, badges, verified, id_bucket, banned, ban_kind) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (time.strftime("%Y-%m-%d", stamp), stamp.tm_hour, scrub(m["content"], names, channels), min(nth, 50),
-                 max(0, min((m["created_at"] - m["first_seen"]) // 60, 7 * 1440)), json.dumps(badges),
-                 m["verified"], m["user_id"] // 10_000_000, int(ban is not None), ban_kind(ban[0]) if ban else None))
-            added += 1
-        db.execute("INSERT INTO sample_state (key, value) VALUES ('done_until', ?) "
-                   "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (cutoff,))
+    # Mesajlar BATCH_ROWS'luk parçalarla işlenir; her parça kendi işlemindedir ve ilerleme (done_until) parçayla
+    # birlikte yazılır. Parça aynı saniyedeki mesajların arasında bitmez: done_until'den sonrası ">" ile seçildiği
+    # için yarıda kalan saniyenin geri kalanı bir daha alınmazdı.
+    for chunk, until in chunks_by_time(rows, cutoff):
+        with transaction(db):
+            added += sample_messages(db, chunk, names, channels)
+            db.execute("INSERT INTO sample_state (key, value) VALUES ('done_until', ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (until,))
+        if until < cutoff:
+            time.sleep(BATCH_PAUSE)
+    return added
+
+
+def chunks_by_time(rows, cutoff):
+    """Zamana göre sıralı satırları (parça, parçanın vardığı zaman) olarak böler; son parça cutoff'a varır.
+
+    Aynı created_at'li satırlar hiçbir zaman iki parçaya ayrılmaz. Satır yoksa bile tek (boş) parça döner
+    ki ilerleme cutoff'a taşınsın.
+    """
+    chunk = []
+    for i, row in enumerate(rows):
+        chunk.append(row)
+        nxt = rows[i + 1] if i + 1 < len(rows) else None
+        if len(chunk) >= BATCH_ROWS and nxt is not None and nxt["created_at"] != row["created_at"]:
+            yield chunk, row["created_at"]
+            chunk = []
+    yield chunk, cutoff
+
+
+def sample_messages(db, rows, names, channels):
+    """Mesajlardan anonim örnekleri yazar (açık bir işlemin içinde çağrılır); yazılan örnek sayısını döndürür."""
+    added = 0
+    for m in rows:
+        badges = json.loads(m["badges"])
+        if "bot" in badges or not EMOTE_RE.sub("", m["content"]).strip():
+            continue
+        nth = db.execute("SELECT COUNT(*) FROM chat_messages WHERE user_id = ? AND broadcaster_id = ? "
+                         "AND created_at <= ?", (m["user_id"], m["broadcaster_id"], m["created_at"])).fetchone()[0]
+        ban = db.execute("SELECT reason FROM channel_bans WHERE user_id = ? AND created_at >= ? AND created_at <= ? "
+                         "ORDER BY created_at LIMIT 1",
+                         (m["user_id"], m["created_at"], m["created_at"] + BAN_WINDOW)).fetchone()
+        stamp = time.gmtime(m["created_at"])
+        db.execute(
+            "INSERT INTO chat_samples (day, hour, text, nth, minutes_seen, badges, verified, id_bucket, banned, ban_kind) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (time.strftime("%Y-%m-%d", stamp), stamp.tm_hour, scrub(m["content"], names, channels), min(nth, 50),
+             max(0, min((m["created_at"] - m["first_seen"]) // 60, 7 * 1440)), json.dumps(badges),
+             m["verified"], m["user_id"] // 10_000_000, int(ban is not None), ban_kind(ban[0]) if ban else None))
+        added += 1
     return added
 
 
