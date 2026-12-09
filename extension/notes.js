@@ -7,31 +7,31 @@ const RELEASE_NOTES = [
     date: "2026-12-09",
     items: {
       tr: [
-        ["Otomatik çapraz ban artık deneysel değil", "Ekip sekmesindeki otomatik çapraz ban kalıcı bir özellik oldu. Varsayılan olarak kapalıdır; ekip sahibi açar."],
+        ["Otomatik çapraz ban artık deneysel değil", "Ekip sekmesindeki otomatik çapraz ban kalıcı bir özellik oldu. Artık her ekipte açık gelir; banların taşınması için bir üyenin Ekip sekmesinden “Benim moderatör yetkim kullanılabilir”i açması gerekir. İstemeyen ekip sahibi kapatabilir."],
       ],
       en: [
-        ["Automatic cross-ban is no longer experimental", "Automatic cross-ban in the Team tab is now a regular feature. It is off by default; the team owner turns it on."],
+        ["Automatic cross-ban is no longer experimental", "Automatic cross-ban in the Team tab is now a regular feature. It is now on in every team; for bans to be carried over, a member has to turn on “My moderator permission can be used”. Team owners who don't want it can turn it off."],
       ],
       de: [
-        ["Automatischer Kreuzbann nicht mehr experimentell", "Der automatische Kreuzbann im Tab Team ist jetzt eine reguläre Funktion. Er ist standardmäßig aus; der Teambesitzer schaltet ihn ein."],
+        ["Automatischer Kreuzbann nicht mehr experimentell", "Der automatische Kreuzbann im Tab Team ist jetzt eine reguläre Funktion. Er ist jetzt in jedem Team an; damit Banns übertragen werden, muss ein Mitglied “Meine Moderatorrechte dürfen genutzt werden” einschalten. Der Teambesitzer kann ihn ausschalten."],
       ],
       es: [
-        ["El baneo cruzado automático ya no es experimental", "El baneo cruzado automático de la pestaña Equipo ya es una función estable. Viene desactivado; lo activa el dueño del equipo."],
+        ["El baneo cruzado automático ya no es experimental", "El baneo cruzado automático de la pestaña Equipo ya es una función estable. Ahora viene activado en todos los equipos; para que los bans se trasladen, un miembro tiene que activar “Se puede usar mi permiso de moderador”. El dueño del equipo puede desactivarlo."],
       ],
       fr: [
-        ["Le ban croisé automatique n'est plus expérimental", "Le ban croisé automatique de l'onglet Équipe est désormais une fonctionnalité à part entière. Il est désactivé par défaut ; le propriétaire de l'équipe l'active."],
+        ["Le ban croisé automatique n'est plus expérimental", "Le ban croisé automatique de l'onglet Équipe est désormais une fonctionnalité à part entière. Il est désormais activé dans chaque équipe ; pour que les bans soient reportés, un membre doit activer « Mes droits de modérateur peuvent être utilisés ». Le propriétaire de l'équipe peut le désactiver."],
       ],
       id: [
-        ["Ban silang otomatis tidak lagi eksperimental", "Ban silang otomatis di tab Tim kini menjadi fitur tetap. Fitur ini mati secara bawaan; pemilik tim yang menyalakannya."],
+        ["Ban silang otomatis tidak lagi eksperimental", "Ban silang otomatis di tab Tim kini menjadi fitur tetap. Kini aktif di setiap tim; agar ban ikut diterapkan, seorang anggota harus mengaktifkan “Izin moderatorku boleh dipakai”. Pemilik tim bisa mematikannya."],
       ],
       pt: [
-        ["O ban cruzado automático não é mais experimental", "O ban cruzado automático da aba Equipe agora é um recurso definitivo. Ele vem desligado; o dono da equipe é quem liga."],
+        ["O ban cruzado automático não é mais experimental", "O ban cruzado automático da aba Equipe agora é um recurso definitivo. Agora vem ligado em todas as equipes; para os bans serem levados aos outros canais, um membro precisa ativar “Minha permissão de moderador pode ser usada”. O dono da equipe pode desligar."],
       ],
       ru: [
-        ["Автоматический кросс-бан больше не экспериментальный", "Автоматический кросс-бан на вкладке «Команда» стал обычной функцией. По умолчанию он выключен; включает его владелец команды."],
+        ["Автоматический кросс-бан больше не экспериментальный", "Автоматический кросс-бан на вкладке «Команда» стал обычной функцией. Теперь он включён в каждой команде; чтобы баны переносились, участник должен включить «Мои права модератора можно использовать». Владелец команды может его выключить."],
       ],
       ar: [
-        ["الحظر المتبادل التلقائي لم يعد تجريبيًا", "أصبح الحظر المتبادل التلقائي في تبويب الفريق ميزة ثابتة. وهو معطّل افتراضيًا، ويشغّله مالك الفريق."],
+        ["الحظر المتبادل التلقائي لم يعد تجريبيًا", "أصبح الحظر المتبادل التلقائي في تبويب الفريق ميزة ثابتة. وأصبح مفعّلًا في كل فريق؛ ولكي يُنقل الحظر يجب أن يفعّل أحد الأعضاء “يمكن استخدام صلاحية الإشراف الخاصة بي”. ويمكن لمالك الفريق إيقافه."],
       ],
     },
   },

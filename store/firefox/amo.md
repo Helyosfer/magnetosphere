@@ -117,7 +117,7 @@ The package is written to dist/magnetosphere-0.22.2-firefox.zip.
 ## 0.22.3 sürüm notları (Release notes)
 
 ```text
-Automatic cross-ban is no longer experimental. It is still off by default; the team owner turns it on in the Team tab. Also includes 0.22.2: a ban whose removal was cut short by Kick's rate limit stays on the List and can be retried, and only the team owner can delete the history.
+Automatic cross-ban is no longer experimental. It is now on in every team; for bans to be carried over, a member has to turn on "My moderator permission can be used" in the Team tab, and the team owner can turn it off. Also includes 0.22.2: a ban whose removal was cut short by Kick's rate limit stays on the List and can be retried, and only the team owner can delete the history.
 ```
 
 ## 0.22.3 inceleyici notu (Notes to Reviewer)
